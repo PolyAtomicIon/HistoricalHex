@@ -1,0 +1,245 @@
+// Полный разбор после сторис: советы картинками, чек-лист, партии одной строкой, файл для ИИ-чата.
+// Цифры — только в свёрнутом блоке «Для любителей цифр».
+
+import { useEffect, useRef, useState } from 'react';
+import { conn, useConn } from '../../client/conn';
+import { L } from '../../i18n/l';
+import { coachPrompt } from '../../review/export';
+import type { ReviewData, ReviewGame, ReviewGameRow } from '../../review/types';
+import { getLang } from '../learn/lang';
+import { eraCoverMd } from '../era';
+import { Icon } from '../icons';
+import { EraPic, HexStrip, PointsHex, TipArt } from './Art';
+import { fmtWhen, gamesWord, placeText, strengthText, tipText, whyText, winsWord } from './text';
+
+const CHECK_KEY = 'hh.review.check';
+
+function loadChecks(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(CHECK_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+export function ReviewPage({ data, ids, period, onBack, onStories, onGame }: { data: ReviewData; ids: string[]; period?: string; onBack: () => void; onStories: () => void; onGame: (g: ReviewGame) => void }) {
+  const s = data.summary;
+  const all: ReviewGameRow[] = [...data.games, ...data.short].sort((a, b) => b.finishedAt - a.finishedAt);
+  const era = all[0]?.era ?? 'genghis';
+  const nums = data.games.flatMap((g) => g.setupNumbers ?? []).filter((n) => ![5, 6, 8, 9].includes(n));
+  const [checks, setChecks] = useState(loadChecks);
+  const toggle = (k: string) =>
+    setChecks((c) => {
+      const n = { ...c, [k]: !c[k] };
+      try {
+        localStorage.setItem(CHECK_KEY, JSON.stringify(n));
+      } catch {
+        /* приватный режим */
+      }
+      return n;
+    });
+  const tips = s.tips.map((c) => ({ c, ...tipText(c, s) }));
+  const byId = new Map(data.games.map((g) => [g.id, g]));
+
+  return (
+    <div className="rv-page">
+      <header className="rv-hero" style={{ backgroundImage: `url(${eraCoverMd(era)})` }}>
+        <span className="rv-hero-shade" aria-hidden />
+        <button className="rv-back" onClick={onBack} aria-label={L('Назад', 'Артқа', 'Back')}>
+          <Icon name="next" size={20} style={{ transform: 'scaleX(-1)' }} />
+        </button>
+        <div className="rv-hero-in">
+          <span className="rv-lbl">{period ?? L('Разбор партий', 'Ойындарды талдау', 'Game review')}</span>
+          <h1 className="display">{tips[0]?.title ?? L('Так держать', 'Осылай жалғастыр', 'Keep it up')}</h1>
+          <p>
+            {gamesWord(s.n)} · {winsWord(s.wins)}
+          </p>
+          <button className="btn primary" onClick={onStories}>
+            <Icon name="play" size={18} /> {L('Смотреть сторис', 'Сторис көру', 'Watch stories')}
+          </button>
+        </div>
+      </header>
+
+      <section className="rv-sec">
+        <HexStrip rows={[...all].reverse()} size={20} />
+        <p className="rv-cap">{L('Золотые гексы — победы.', 'Алтын гекстер — жеңістер.', 'Golden hexes are wins.')}</p>
+        {s.strengths.map((c) => (
+          <div key={c} className="rv-strength">
+            <Icon name="crown" size={20} />
+            {strengthText(c)}
+          </div>
+        ))}
+      </section>
+
+      <section className="rv-sec">
+        <span className="rv-lbl">{tips.length > 1 ? L('Советы', 'Кеңестер', 'Tips') : L('Совет', 'Кеңес', 'Tip')}</span>
+        {tips.map((t) => (
+          <article key={t.c} className="rv-card">
+            <h2 className="display">{t.title}</h2>
+            <TipArt code={t.c} era={era} numbers={nums} />
+            <p>{t.text}</p>
+          </article>
+        ))}
+      </section>
+
+      <section className="rv-sec">
+        <span className="rv-lbl">{L('Перед следующей партией', 'Келесі ойын алдында', 'Before your next game')}</span>
+        <ul className="rv-check">
+          {tips.map((t) => (
+            <li key={t.c}>
+              <button className={checks[t.rule] ? 'on' : ''} onClick={() => toggle(t.rule)} aria-pressed={!!checks[t.rule]}>
+                <i />
+                {t.rule}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="rv-sec">
+        <span className="rv-lbl">{L('Партии', 'Ойындар', 'Games')}</span>
+        <div className="rv-games">
+          {all.map((r) => (
+            <GameCard key={r.id} row={r} game={byId.get(r.id)} onOpen={onGame} />
+          ))}
+        </div>
+      </section>
+
+      <AskAi ids={ids} hasFull={data.games.length > 0} />
+
+      <details className="rv-geek">
+        <summary>{L('Для любителей цифр', 'Сан сүйетіндерге', 'For number lovers')}</summary>
+        <table>
+          <tbody>
+            {geekRows(data).map(([k, v]) => (
+              <tr key={k}>
+                <td>{k}</td>
+                <td>{v}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </div>
+  );
+}
+
+export function GameCard({ row, game, onOpen, picked, onPick }: { row: ReviewGameRow; game?: ReviewGame; onOpen?: (g: ReviewGame) => void; picked?: boolean; onPick?: () => void }) {
+  const when = fmtWhen(row.finishedAt);
+  const line = game ? whyText(game.why[0] ?? (game.won ? 'win' : 'close'), game) : placeText(row.place);
+  const second = game?.why[1] && !game.won ? whyText(game.why[1], game) : !game && !row.full ? L('Подробного лога нет, только итог', 'Толық журнал жоқ, тек нәтиже', 'No detailed log, result only') : undefined;
+  const click = onPick ?? (game && onOpen ? () => onOpen(game) : undefined);
+  return (
+    <button className={`rv-game ${row.won ? 'won' : ''} ${picked ? 'picked' : ''}`} onClick={click} disabled={!click} aria-pressed={onPick ? !!picked : undefined}>
+      <EraPic era={row.era} place={row.place} />
+      <span className="rv-game-tx">
+        <small>
+          {when} · {row.opponents.map((o) => o.name).join(', ')}
+          {row.opponents.some((o) => o.bot === 'hard') ? ` · ${L('сложные', 'қиын', 'hard')}` : ''}
+        </small>
+        <b>{line}</b>
+        {second && <small>{second}</small>}
+        <PointsHex vp={row.vp} top={row.top} won={row.won} />
+      </span>
+      {onPick && <i className="rv-pick" aria-hidden />}
+    </button>
+  );
+}
+
+/** Файл для ИИ-чата: промпт тренера + таблица + лог. */
+function AskAi({ ids, hasFull }: { ids: string[]; hasFull: boolean }) {
+  const { reviewFile } = useConn();
+  const want = useRef<number>(0);
+  const [busy, setBusy] = useState<'' | 'md' | 'csv'>('');
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!reviewFile || !want.current || reviewFile.key < want.current) return;
+    want.current = 0;
+    setBusy('');
+    void saveFile(reviewFile.name, reviewFile.text, reviewFile.format === 'md' ? 'text/markdown' : 'text/csv');
+  }, [reviewFile]);
+  const ask = (format: 'md' | 'csv') => {
+    want.current = Date.now() - 1;
+    setBusy(format);
+    conn.send({ t: 'reviewExport', ids, format, lang: getLang() });
+  };
+  if (!hasFull) return null;
+  return (
+    <section className="rv-sec rv-ai">
+      <span className="rv-lbl">{L('Спросить ИИ', 'ЖИ-дан сұрау', 'Ask an AI')}</span>
+      <p>
+        {L(
+          'Скачай файл со всеми ходами и готовым вопросом и вставь его в ChatGPT или любой другой чат: он разберёт твой стиль подробно.',
+          'Барлық жүріс пен дайын сұрағы бар файлды жүктеп, ChatGPT-ке не кез келген чатқа сал: ол стиліңді толық талдайды.',
+          'Download a file with every move and a ready question, then paste it into ChatGPT or any chat for a detailed review of your style.',
+        )}
+      </p>
+      {ids.length > 5 && <p className="rv-cap">{L('Много партий — файл большой, подойдёт не каждому чату.', 'Ойын көп — файл үлкен, кез келген чатқа сыймайды.', 'Many games make a big file that not every chat accepts.')}</p>}
+      <button className="btn primary big wide" onClick={() => ask('md')} disabled={!!busy}>
+        <Icon name="down" size={20} /> {busy === 'md' ? L('Готовим…', 'Дайындалуда…', 'Preparing…') : L('Файл для ИИ-чата', 'ЖИ-чатқа файл', 'File for an AI chat')}
+      </button>
+      <div className="rv-row2">
+        <button className="btn wide" onClick={() => ask('csv')} disabled={!!busy}>
+          {busy === 'csv' ? L('Готовим…', 'Дайындалуда…', 'Preparing…') : L('Таблица CSV', 'CSV кестесі', 'CSV table')}
+        </button>
+        <button
+          className="btn wide"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(coachPrompt(getLang()));
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2000);
+            } catch {
+              /* буфер недоступен */
+            }
+          }}
+        >
+          {copied ? L('Скопировано', 'Көшірілді', 'Copied') : L('Скопировать вопрос', 'Сұрақты көшіру', 'Copy the question')}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+async function saveFile(name: string, text: string, type: string): Promise<void> {
+  const file = new File([text], name, { type });
+  // На телефоне — системное «Поделиться» (сохранить в Файлы, отправить в чат); иначе — обычная загрузка
+  const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
+  if (nav.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
+    try {
+      await navigator.share({ files: [file], title: name });
+      return;
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return;
+    }
+  }
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function geekRows(d: ReviewData): [string, string][] {
+  const s = d.summary;
+  const pct = (x?: number) => (x === undefined ? '—' : `${Math.round(x * 100)}%`);
+  const rows: [string, string | number | undefined][] = [
+    [L('Партий / побед', 'Ойын / жеңіс', 'Games / wins'), `${s.n} / ${s.wins}`],
+    [L('Против сложных ботов', 'Қиын боттарға қарсы', 'Against hard bots'), `${s.hardWins} / ${s.hardN}`],
+    [L('Точек на старте / у лучших мест', 'Бастаудағы нүкте / ең жақсы орын', 'Start pips / best spots'), s.avgPips !== undefined ? `${s.avgPips} / ${s.avgBest}` : '—'],
+    [L('Доход от дохода лучшего соперника', 'Ең мықты қарсылас табысынан', 'Income vs top opponent'), pct(s.prodShare)],
+    [L('Партий без города', 'Қаласыз ойын', 'Games without a city'), `${s.noCity} / ${s.full}`],
+    [L('Городов в победах / поражениях', 'Жеңіс / жеңілістегі қала', 'Cities in wins / losses'), `${s.winCities ?? '—'} / ${s.lossCities ?? '—'}`],
+    [L('Дорог / поселений / городов', 'Жол / қоныс / қала', 'Roads / settlements / cities'), `${s.roads} / ${s.setts} / ${s.cities}`],
+    [L('Предложений обмена / сделок', 'Айырбас ұсынысы / мәміле', 'Trade offers / deals'), `${s.offers} / ${s.trades}`],
+    [L('Обменов в гавани / в банке 4:1', 'Айлақта / банкте 4:1', 'Harbor / bank 4:1 trades'), `${s.bankPort} / ${s.bank4}`],
+    [L('Сброшено на семёрке', 'Жетіде тасталды', 'Discarded on 7'), s.discards],
+    [L('Украли у тебя', 'Сенен ұрланды', 'Stolen from you'), s.stolen],
+    [L('Самая длинная дорога / войско', 'Ең ұзын жол / әскер', 'Longest road / army'), `${s.longestRoad} / ${s.largestArmy}`],
+    [L('Очков к 10-му кругу', '10-айналымдағы ұпай', 'Points by round 10'), s.vpAt10],
+  ];
+  return rows.map(([k, v]) => [k, v === undefined ? '—' : String(v)]);
+}

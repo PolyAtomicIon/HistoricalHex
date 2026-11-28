@@ -1,4 +1,5 @@
 // Протокол между клиентом (телефон / телевизор) и сервером HistoricalHex. JSON по WebSocket.
+import type { ReviewData, ReviewGameRow } from './review/types';
 
 import type { Action, BotLevel, GameEvent, HostAction, PlayerColor, PlayerId, PrivateView, PublicState } from './engine';
 
@@ -139,6 +140,10 @@ export type ClientMsg =
   | { t: 'playerProfile'; pid: string }
   /** Лента главной: идущие партии (смотреть) и недавние. */
   | { t: 'feed' }
+  /** Разбор партий: список моих партий за период, подробный разбор выбранных, файл для ИИ-чата. */
+  | { t: 'reviewList'; from?: number; to?: number }
+  | { t: 'review'; ids: string[] }
+  | { t: 'reviewExport'; ids: string[]; format: 'md' | 'csv'; lang: 'ru' | 'kz' | 'en' }
   /** Друзья: список со статусом, добавить/убрать (id — профиль), позвать в мою комнату. */
   | { t: 'friends' }
   | { t: 'friend'; id: string; on: boolean }
@@ -194,6 +199,9 @@ export type ServerMsg =
   | { t: 'portalLinked' }
   | { t: 'playerProfile'; pid: string; profile: ProfileView | null }
   | { t: 'feed'; live: LiveGame[]; recent: RecentGame[] }
+  | { t: 'reviewList'; games: ReviewGameRow[] }
+  | { t: 'review'; ids: string[]; data: ReviewData }
+  | { t: 'reviewExport'; format: 'md' | 'csv'; name: string; text: string }
   | { t: 'friends'; list: FriendRow[] }
   /** Друг зовёт в партию. */
   | { t: 'invite'; from: string; pin: string; era: string };

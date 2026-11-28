@@ -1,5 +1,6 @@
 // Социальное на главной: идущие партии (смотреть зрителем), недавние партии, профиль игрока по тапу.
 
+import { fmtDay } from './review/text';
 import { useEffect, useState } from 'react';
 import type { FriendRow, LiveGame, RecentGame } from '../proto';
 import { conn, useConn } from '../client/conn';
@@ -51,7 +52,7 @@ export function timeAgo(t: number, lang: Lang = 'ru', now = Date.now()): string 
   const h = Math.round(m / 60);
   if (h < 24) return `${h} ${L[2]}`;
   if (h < 48) return L[3];
-  return new Date(t).toLocaleDateString(lang === 'en' ? 'en-GB' : lang === 'kz' ? 'kk-KZ' : 'ru-RU', { day: 'numeric', month: 'short' });
+  return fmtDay(t);
 }
 
 /** Лента главной: запрос при подключении и раз в 20 секунд, пока главная открыта. */

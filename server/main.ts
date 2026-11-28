@@ -12,6 +12,7 @@ import { cryptoRng, victoryPoints } from '../src/engine';
 import type { Client, SavedRoom } from './room';
 import { Room, randomOrg } from './room';
 import { TgBot } from './tgbot';
+import { initReview, reviewData, reviewExport, reviewList } from './review';
 import { addSubscription, hasPush, initPush, removeSubscriptions, sendPush, vapidPublicKey } from './push';
 import { DEFAULT_NAME, devicesOf, findProfile, renameDefaultProfiles, getProfileById, recentGames, setFriend, ipHash, logEvent, leaderboard, openAccounts, profileByPortal, profileByTg, profileOf, runAiLeague, recordGame, renameProfile, signInPortal, signInTelegram, verifyMiniApp, verifyPortalTicket, verifyWidget, view } from './accounts';
 
@@ -42,6 +43,7 @@ mkdirSync(DATA_DIR, { recursive: true });
 // а сюда дописывается каждое событие. Файл остаётся и после удаления комнаты.
 const LOG_DIR = join(DATA_DIR, 'logs');
 mkdirSync(LOG_DIR, { recursive: true });
+initReview(DATA_DIR);
 const loggedSeq = new Map<string, number>();
 function appendLog(room: Room): void {
   const st = room.state;
@@ -52,8 +54,10 @@ function appendLog(room: Room): void {
   const fresh = st.log.filter((e) => e.seq > last);
   if (!fresh.length) return;
   const t = Date.now();
+  // Перед началом партии — доска: по ней разбор оценивает стартовые места
+  const lines = fresh.flatMap((e): object[] => (e.type === 'gameStarted' ? [{ t, type: 'board', board: st.board }, { t, ...e }] : [{ t, ...e }]));
   try {
-    appendFileSync(join(LOG_DIR, `${room.pin}.jsonl`), fresh.map((e) => JSON.stringify({ t, ...e })).join('\n') + '\n');
+    appendFileSync(join(LOG_DIR, `${room.pin}.jsonl`), lines.map((e) => JSON.stringify(e)).join('\n') + '\n');
     loggedSeq.set(room.pin, maxSeq);
   } catch (e) {
     console.error('log append failed', room.pin, e);
@@ -392,6 +396,22 @@ wss.on('connection', (ws: WebSocket, req) => {
           .sort((a, b) => Number(!!b.mine) - Number(!!a.mine) || Number(!!b.friends) - Number(!!a.friends) || b.players.filter((p) => !p.bot && p.online).length - a.players.filter((p) => !p.bot && p.online).length)
           .slice(0, 12);
         return send({ t: 'feed', live: games, recent: recentGames(me, 8) });
+      }
+      case 'reviewList': {
+        const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
+        return send({ t: 'reviewList', games: reviewList(me, num(msg.from), num(msg.to)) });
+      }
+      case 'review': {
+        if (!Array.isArray(msg.ids) || msg.ids.length > 100) throw new Error('Плохой список партий');
+        const ids = msg.ids.filter((x): x is string => typeof x === 'string' && x.length < 64);
+        return send({ t: 'review', ids, data: reviewData(me, ids) });
+      }
+      case 'reviewExport': {
+        if (!Array.isArray(msg.ids) || msg.ids.length > 100) throw new Error('Плохой список партий');
+        const ids = msg.ids.filter((x): x is string => typeof x === 'string' && x.length < 64);
+        const lang = msg.lang === 'kz' || msg.lang === 'en' ? msg.lang : 'ru';
+        const format = msg.format === 'csv' ? 'csv' : 'md';
+        return send({ t: 'reviewExport', format, ...reviewExport(me, ids, format, lang) });
       }
       case 'playerProfile': {
         if (typeof msg.pid !== 'string' || msg.pid.length > 64) throw new Error('Нет такого игрока');

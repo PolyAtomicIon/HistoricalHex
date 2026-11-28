@@ -1,6 +1,6 @@
 // Главная: выбор эпохи, «Создать игру» или вход по PIN.
 
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { GENGHIS_PACK, LORE_PACKS } from '../lore';
 import { conn, useConn } from '../client/conn';
 import { applyEra, eraCoverMd, eraThumb, eraIcon } from './era';
@@ -18,6 +18,9 @@ import { ScanLine } from 'lucide-react';
 import type { T3 } from './learn/lang';
 import { FriendsStrip, LiveCount, LiveGames, ProfileSheet, RecentGames, ResumeGames, useFeed } from './Social';
 import { L } from '../i18n/l';
+import { ReviewEntry } from './review/ReviewEntry';
+
+const ReviewHub = lazy(() => import('./review/ReviewHub').then((m) => ({ default: m.ReviewHub })));
 
 /** Тексты главной на трёх языках (названия эпох пока по-русски — это имена собственные из лор-паков). */
 const H: Record<string, T3> = {
@@ -100,6 +103,7 @@ export function Home({ initialPin }: { initialPin?: string }) {
     conn.join(p.replace(/\D/g, ''), n);
   };
   const [scan, setScan] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   // QR открыл Safari на iPhone, хотя игра установлена на главный экран: подсказать, как войти из приложения
   const safariInvite = !!startPin && iosBrowser();
   const create = () => {
@@ -216,6 +220,7 @@ export function Home({ initialPin }: { initialPin?: string }) {
               <Icon name="door" size={20} /> {T('byPin')}
             </button>
           </div>
+          {me && me.games > 0 && <ReviewEntry onOpen={() => setReviewOpen(true)} />}
           <LearnCard onTutorial={learn.openTutorial} onRules={learn.openRules} />
           <section className="hub-eras" aria-label={T('eras')}>
             <div className="hub-sec-h">
@@ -374,6 +379,11 @@ export function Home({ initialPin }: { initialPin?: string }) {
       />
       {fatal && <div className="toast glass bad">{fatal}</div>}
       {learn.ui}
+      {reviewOpen && (
+        <Suspense fallback={null}>
+          <ReviewHub onClose={() => setReviewOpen(false)} />
+        </Suspense>
+      )}
     </main>
   );
 }

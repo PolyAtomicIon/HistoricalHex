@@ -58,6 +58,8 @@ interface Store {
   putGame(g: FinishedGame): void;
   /** Последние партии (без фоновой ИИ-лиги), свежие первыми. */
   recentGames(n: number): FinishedGame[];
+  /** Партии, где играло одно из устройств, за период (свежие первыми). */
+  gamesOf(pids: string[], from: number, to: number, limit: number): FinishedGame[];
   top(n: number): Profile[];
   aiGames(): number;
   logEvent(kind: string, pid: string | undefined, data?: unknown, ipHash?: string): void;
@@ -84,6 +86,8 @@ class MemoryStore implements Store {
     if (!g.id.startsWith('league-')) this.gameList.unshift(g);
   };
   recentGames = (n: number) => this.gameList.slice(0, n);
+  gamesOf = (pids: string[], from: number, to: number, limit: number) =>
+    this.gameList.filter((g) => g.finishedAt >= from && g.finishedAt <= to && g.players.some((p) => pids.includes(p.pid))).slice(0, limit);
   top = (n: number) => [...this.profiles.values()].filter((p) => p.games > 0 && !p.mergedInto).sort((a, b) => b.rating - a.rating).slice(0, n);
   aiGames = () => [...this.profiles.values()].filter((p) => p.ai).reduce((a, p) => a + p.games, 0);
   logEvent = () => {};
@@ -140,6 +144,15 @@ class SqliteStore implements Store {
       .prepare("SELECT data FROM games WHERE id NOT LIKE 'league-%' ORDER BY finished_at DESC LIMIT ?")
       .all(n)
       .map((r) => JSON.parse((r as { data: string }).data) as FinishedGame);
+  gamesOf = (pids: string[], from: number, to: number, limit: number) => {
+    if (!pids.length) return [];
+    const like = pids.map(() => 'data LIKE ?').join(' OR ');
+    return this.db
+      .prepare(`SELECT data FROM games WHERE id NOT LIKE 'league-%' AND finished_at BETWEEN ? AND ? AND (${like}) ORDER BY finished_at DESC LIMIT ?`)
+      .all(from, to, ...pids.map((p) => `%"pid":"${p.replace(/[%_"\\]/g, '')}"%`), limit)
+      .map((r) => JSON.parse((r as { data: string }).data) as FinishedGame)
+      .filter((g) => g.players.some((p) => pids.includes(p.pid)));
+  };
   top = (n: number) => this.db.prepare('SELECT data FROM profiles WHERE games > 0 ORDER BY rating DESC LIMIT ?').all(n).map((r) => this.row(r)!);
   aiGames = () => (this.db.prepare("SELECT COALESCE(SUM(games), 0) AS g FROM profiles WHERE id LIKE 'ai-%'").get() as { g: number }).g;
   logEvent = (kind: string, pid: string | undefined, data?: unknown, ip?: string) =>
@@ -363,6 +376,17 @@ export function setFriend(me: string, id: string, on: boolean): string[] {
   const friends = [...list];
   store.putProfile({ ...p, friends });
   return friends;
+}
+
+/** История профиля: все его устройства и партии за период (свежие первыми). */
+export function historyOf(pid: string, from = 0, to = Date.now(), limit = 400): { me: Set<string>; games: FinishedGame[] } {
+  const prof = findProfile(pid);
+  const me = new Set<string>([pid]);
+  if (prof) {
+    me.add(prof.id);
+    for (const d of store.devicesOf(prof.id)) me.add(d);
+  }
+  return { me, games: store.gamesOf([...me], from, to, limit) };
 }
 
 /** Недавние партии с людьми — для ленты главной. mine — я был за столом. */

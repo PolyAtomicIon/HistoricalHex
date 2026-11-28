@@ -1,5 +1,6 @@
 // Связь с сервером: WebSocket с переподключением, состояние комнаты и события для анимаций.
 
+import type { ReviewData, ReviewGameRow } from '../review/types';
 import { useSyncExternalStore } from 'react';
 import { tgInitData } from '../app/tg';
 import type { Action, GameEvent, HostAction, PlayerId } from '../engine';
@@ -74,6 +75,10 @@ export interface ConnState {
   playerProfile?: { pid: string; profile: ProfileView | null };
   /** Лента главной: идущие партии и недавние (по запросу 'feed'). */
   feed?: { live: LiveGame[]; recent: RecentGame[] };
+  /** Разбор партий: список моих партий, подробный разбор выбранных, готовый файл для ИИ-чата. */
+  reviewList?: ReviewGameRow[];
+  review?: { ids: string[]; data: ReviewData };
+  reviewFile?: { name: string; text: string; format: 'md' | 'csv'; key: number };
   /** Друзья со статусом (по запросу 'friends'). */
   friends?: FriendRow[];
   /** Друг зовёт в партию (всплывашка). */
@@ -196,6 +201,12 @@ class Connection {
         return this.patch({ feed: { live: m.live, recent: m.recent } });
       case 'friends':
         return this.patch({ friends: m.list });
+      case 'reviewList':
+        return this.patch({ reviewList: m.games });
+      case 'review':
+        return this.patch({ review: { ids: m.ids, data: m.data } });
+      case 'reviewExport':
+        return this.patch({ reviewFile: { name: m.name, text: m.text, format: m.format, key: Date.now() } });
       case 'invite':
         return this.patch({ invite: { from: m.from, pin: m.pin, era: m.era, key: Date.now() } });
       case 'profile':
