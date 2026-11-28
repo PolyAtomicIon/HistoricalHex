@@ -84,7 +84,7 @@ describe('генерация поля', () => {
         const { board } = generateBoard(layout, seededRng(seed));
         expect(redNumbersApart(board.hexes, layout)).toBe(true);
       }
-    });
+    }, 20_000); // 200 раскладок под нагрузкой всего набора не всегда укладываются в 5 с
   }
 
   it('одно и то же зерно даёт одну и ту же карту, разные — разные', () => {
