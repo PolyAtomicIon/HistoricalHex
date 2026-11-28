@@ -4,7 +4,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { conn, useConn } from '../../client/conn';
 import { L } from '../../i18n/l';
-import { coachPrompt } from '../../review/export';
 import type { ReviewData, ReviewGame, ReviewGameRow } from '../../review/types';
 import { getLang } from '../learn/lang';
 import { eraCoverMd } from '../era';
@@ -148,75 +147,103 @@ export function GameCard({ row, game, onOpen, picked, onPick }: { row: ReviewGam
 
 /** Файл для ИИ-чата: промпт тренера + таблица + лог. */
 function AskAi({ ids, hasFull }: { ids: string[]; hasFull: boolean }) {
-  const { reviewFile } = useConn();
-  const want = useRef<number>(0);
-  const [busy, setBusy] = useState<'' | 'md' | 'csv'>('');
-  const [copied, setCopied] = useState(false);
+  const { reviewFile, status } = useConn();
+  const key = ids.join(',');
+  // MD готовим заранее: «Поделиться» на iPhone работает только сразу по нажатию, без ожидания сети
+  const [md, setMd] = useState<File | null>(null);
+  const csvWanted = useRef(0);
+  const [csvBusy, setCsvBusy] = useState(false);
+  const [hint, setHint] = useState('');
   useEffect(() => {
-    if (!reviewFile || !want.current || reviewFile.key < want.current) return;
-    want.current = 0;
-    setBusy('');
-    void saveFile(reviewFile.name, reviewFile.text, reviewFile.format === 'md' ? 'text/markdown' : 'text/csv');
+    setMd(null);
+    if (!hasFull || status !== 'online') return;
+    conn.send({ t: 'reviewExport', ids, format: 'md', lang: getLang() });
+  }, [key, hasFull, status]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!reviewFile) return;
+    if (reviewFile.format === 'md') setMd(new File([reviewFile.text], reviewFile.name, { type: 'text/markdown' }));
+    else if (csvWanted.current && reviewFile.key >= csvWanted.current) {
+      csvWanted.current = 0;
+      setCsvBusy(false);
+      download(new File([reviewFile.text], reviewFile.name, { type: 'text/csv' }));
+    }
   }, [reviewFile]);
-  const ask = (format: 'md' | 'csv') => {
-    want.current = Date.now() - 1;
-    setBusy(format);
-    conn.send({ t: 'reviewExport', ids, format, lang: getLang() });
-  };
   if (!hasFull) return null;
+
+  const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
+  const canShare = !!md && !!nav.canShare?.({ files: [md] }) && matchMedia('(pointer: coarse)').matches;
+  const ask = L(
+    'Разбери мои партии HistoricalHex по приложенному файлу: в нём задание, таблица партий и лог ходов.',
+    'Қоса берілген файл бойынша HistoricalHex ойындарымды талда: онда тапсырма, ойындар кестесі және жүрістер журналы бар.',
+    'Review my HistoricalHex games from the attached file: it has the task, a games table and the move log.',
+  );
+  const openChat = (bot: 'chatgpt' | 'claude') => {
+    if (!md) return;
+    download(md);
+    const url = bot === 'chatgpt' ? `https://chatgpt.com/?q=${encodeURIComponent(ask)}` : `https://claude.ai/new?q=${encodeURIComponent(ask)}`;
+    window.open(url, '_blank', 'noopener');
+    setHint(L('Файл скачан. В чате прикрепи его — вопрос уже вписан.', 'Файл жүктелді. Чатта оны тірке — сұрақ жазылып тұр.', 'File downloaded. Attach it in the chat; the question is already typed.'));
+  };
+  const share = async () => {
+    if (!md) return;
+    try {
+      await navigator.share({ files: [md], text: ask });
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') download(md);
+    }
+  };
+  const wait = L('Готовим файл…', 'Файл дайындалуда…', 'Preparing the file…');
+
   return (
     <section className="rv-sec rv-ai">
       <span className="rv-lbl">{L('Спросить ИИ', 'ЖИ-дан сұрау', 'Ask an AI')}</span>
       <p>
         {L(
-          'Скачай файл со всеми ходами и готовым вопросом и вставь его в ChatGPT или любой другой чат: он разберёт твой стиль подробно.',
-          'Барлық жүріс пен дайын сұрағы бар файлды жүктеп, ChatGPT-ке не кез келген чатқа сал: ол стиліңді толық талдайды.',
-          'Download a file with every move and a ready question, then paste it into ChatGPT or any chat for a detailed review of your style.',
+          'ChatGPT или Claude разберут каждую партию подробно. В файле уже есть все ходы и готовое задание для ИИ.',
+          'ChatGPT не Claude әр ойынды толық талдайды. Файлда барлық жүріс пен ЖИ-ге дайын тапсырма бар.',
+          'ChatGPT or Claude will go through every game in detail. The file already has every move and a ready task for the AI.',
         )}
       </p>
       {ids.length > 5 && <p className="rv-cap">{L('Много партий — файл большой, подойдёт не каждому чату.', 'Ойын көп — файл үлкен, кез келген чатқа сыймайды.', 'Many games make a big file that not every chat accepts.')}</p>}
-      <button className="btn primary big wide" onClick={() => ask('md')} disabled={!!busy}>
-        <Icon name="down" size={20} /> {busy === 'md' ? L('Готовим…', 'Дайындалуда…', 'Preparing…') : L('Файл для ИИ-чата', 'ЖИ-чатқа файл', 'File for an AI chat')}
-      </button>
+      {canShare && (
+        <button className="btn primary big wide" onClick={share}>
+          <Icon name="next" size={20} /> {L('Отправить в ИИ-чат', 'ЖИ-чатқа жіберу', 'Send to an AI chat')}
+        </button>
+      )}
       <div className="rv-row2">
-        <button className="btn wide" onClick={() => ask('csv')} disabled={!!busy}>
-          {busy === 'csv' ? L('Готовим…', 'Дайындалуда…', 'Preparing…') : L('Таблица CSV', 'CSV кестесі', 'CSV table')}
+        <button className={`btn wide ${canShare ? '' : 'primary'}`} onClick={() => openChat('chatgpt')} disabled={!md}>
+          {md ? 'ChatGPT' : wait}
+        </button>
+        <button className={`btn wide ${canShare ? '' : 'primary'}`} onClick={() => openChat('claude')} disabled={!md}>
+          {md ? 'Claude' : wait}
+        </button>
+      </div>
+      {hint && <p className="rv-cap">{hint}</p>}
+      <div className="rv-row2">
+        <button className="btn ghost wide" onClick={() => md && download(md)} disabled={!md}>
+          <Icon name="down" size={18} /> {L('Скачать .md', '.md жүктеу', 'Download .md')}
         </button>
         <button
-          className="btn wide"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(coachPrompt(getLang()));
-              setCopied(true);
-              setTimeout(() => setCopied(false), 2000);
-            } catch {
-              /* буфер недоступен */
-            }
+          className="btn ghost wide"
+          disabled={csvBusy}
+          onClick={() => {
+            csvWanted.current = Date.now() - 1;
+            setCsvBusy(true);
+            conn.send({ t: 'reviewExport', ids, format: 'csv', lang: getLang() });
           }}
         >
-          {copied ? L('Скопировано', 'Көшірілді', 'Copied') : L('Скопировать вопрос', 'Сұрақты көшіру', 'Copy the question')}
+          {csvBusy ? wait : L('Таблица CSV', 'CSV кестесі', 'CSV table')}
         </button>
       </div>
     </section>
   );
 }
 
-async function saveFile(name: string, text: string, type: string): Promise<void> {
-  const file = new File([text], name, { type });
-  // На телефоне — системное «Поделиться» (сохранить в Файлы, отправить в чат); иначе — обычная загрузка
-  const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
-  if (nav.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
-    try {
-      await navigator.share({ files: [file], title: name });
-      return;
-    } catch (e) {
-      if ((e as Error).name === 'AbortError') return;
-    }
-  }
+function download(file: File): void {
   const url = URL.createObjectURL(file);
   const a = document.createElement('a');
   a.href = url;
-  a.download = name;
+  a.download = file.name;
   document.body.appendChild(a);
   a.click();
   a.remove();

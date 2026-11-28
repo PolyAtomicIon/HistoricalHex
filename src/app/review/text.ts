@@ -91,6 +91,16 @@ export function tipText(c: TipCode, s?: ReviewSummary): TipText {
         rule: L('Рыцарей играть, а не держать', 'Рыцарьды ұстамай, ойна', 'Play knights, don’t hoard them'),
       };
     default:
+      if (s && s.full < 2)
+        return {
+          title: L('Сыграй ещё пару партий', 'Тағы бірнеше ойын ойна', 'Play a couple more games'),
+          text: L(
+            'Подробных записей пока мало, а по одному итогу совет не дашь. Каждая новая партия записывается целиком — после двух-трёх игр здесь появятся советы.',
+            'Толық жазба әзірге аз, тек нәтиже бойынша кеңес беру қиын. Әр жаңа ойын толық жазылады — екі-үш ойыннан кейін мұнда кеңестер шығады.',
+            'There are few detailed records yet, and a result alone is not enough for advice. Every new game is recorded in full; tips appear here after two or three games.',
+          ),
+          rule: L('Сыграть пару партий', 'Бірнеше ойын ойнау', 'Play a couple of games'),
+        };
       return {
         title: L('Так держать', 'Осылай жалғастыр', 'Keep it up'),
         text: L('Явных ошибок не видно. Играй дальше и пробуй сильных ботов.', 'Анық қате жоқ. Ойнай бер, мықты боттармен байқап көр.', 'No clear mistakes. Keep playing and try the hard bots.'),
