@@ -34,7 +34,19 @@ const TX = {
     got: 'получил',
     cards: 'карт',
     order: 'порядок',
-    prompt: `Ты сильный игрок и тренер по настольной игре про поселения на острове из гексов. Правила классические: ресурсы кирпич, дерево, шерсть, зерно, руда; поселение 1 ПО, город 2 ПО, самая длинная дорога и самое большое войско по 2 ПО, игра до 10 ПО, на семёрке ходит разбойник.
+    prompt: `Ты сильный игрок и тренер по стратегическим настольным играм на гексах. HistoricalHex — самостоятельная игра этого жанра: если знаешь похожие настолки про заселение острова, правила в целом совпадают, но сверяйся с правилами ниже — они взяты прямо из движка игры.
+
+ПРАВИЛА HISTORICALHEX:
+- Поле: 19 гексов (3–4 игрока) или 30 (5–6), на каждом число 2–12, пустыня без числа. Ресурсы: кирпич (холмы), дерево (лес), шерсть (пастбище), зерно (поле), руда (горы). В банке по 19 карт каждого ресурса (24 для 5–6 игроков).
+- Старт: два поселения и две дороги; за второе поселение сразу даются ресурсы соседних гексов.
+- Бросок: гекс с выпавшим числом даёт 1 карту каждому поселению рядом и 2 — каждому городу. Кубики по умолчанию — настоящая случайность (random.org); в режиме «сбалансированные» это колода из всех 36 бросков, и у одного игрока не бывает двух семёрок подряд.
+- Семёрка: у кого больше 7 карт, сбрасывает половину (с округлением вниз). Бросивший переносит захватчиков (разбойника) на гекс — он перестаёт давать ресурсы — и забирает случайную карту у игрока рядом.
+- Стоимость: дорога — кирпич + дерево; поселение — кирпич + дерево + шерсть + зерно; город — 3 руды + 2 зерна (из своего поселения); карта развития — руда + шерсть + зерно. Фишек: 15 дорог, 5 поселений, 4 города.
+- Поселения не ближе двух рёбер друг к другу и только у своей дороги (кроме старта).
+- Торговля: с игроками — любой обмен; с банком 4:1; в гавани 3:1 (любой ресурс) или 2:1 (свой ресурс гавани).
+- Карты развития (25): 14 воинов (рыцарь — переносит захватчиков и крадёт карту), 5 победных очков, 2 «строительство дорог», 2 «изобретение» (2 любых ресурса), 2 «монополия». Одна карта за ход и не в ход покупки; очко победы считается сразу.
+- Очки: поселение 1, город 2, самая длинная дорога (от 5 подряд) 2, самое большое войско (от 3 воинов) 2, карта очка 1. Победа — 10 ПО (по умолчанию, цель можно поменять в настройках) на своём ходу.
+- События лога названы по-английски: built (road/settlement/city), diceRolled, gained (мои карты с броска), stole, robberMoved, bankTrade, tradeOffered/tradeCompleted, devCardBought/devCardPlayed (knight = воин), discarded, longestRoad, largestArmy, gameWon.
 
 Ниже мои партии: сводная таблица и полный лог событий в CSV (я — «Я»). «Ход» — номер хода, один круг равен числу игроков. «Старт» — сумма точек под двумя стартовыми поселениями (6 и 8 = 5, 5 и 9 = 4, 4 и 10 = 3, 3 и 11 = 2, 2 и 12 = 1) и сколько давали два лучших места карты. Если в логе есть playerLeft за «Я», дальше за меня ходил бот — такие партии отмечай отдельно и не делай по ним выводов о моей игре.
 
@@ -79,7 +91,19 @@ const TX = {
     got: 'алды',
     cards: 'карта',
     order: 'кезек',
-    prompt: `Сен гекстерден тұратын аралдағы қоныстар туралы үстел ойынының мықты ойыншысы және жаттықтырушысысың. Ережелер классикалық: ресурстар кірпіш, ағаш, жүн, астық, кен; қоныс 1 ұпай, қала 2 ұпай, ең ұзын жол мен ең үлкен әскер 2 ұпайдан, ойын 10 ұпайға дейін, жетіде қарақшы жүреді.
+    prompt: `Сен гекстегі стратегиялық үстел ойындарының мықты ойыншысы және жаттықтырушысысың. HistoricalHex — осы жанрдың өзіндік ойыны: аралды игеру туралы ұқсас үстел ойындарын білсең, ережелер жалпы сәйкес келеді, бірақ төмендегі ережелерге сүйен — олар ойынның қозғалтқышынан алынған.
+
+HISTORICALHEX ЕРЕЖЕЛЕРІ:
+- Алаң: 19 гекс (3–4 ойыншы) немесе 30 (5–6), әрқайсысында 2–12 сан, шөлде сан жоқ. Ресурстар: кірпіш (төбелер), ағаш (орман), жүн (жайылым), астық (егістік), кен (таулар). Банкте әр ресурстан 19 карта (5–6 ойыншыға 24).
+- Бастау: екі қоныс және екі жол; екінші қоныс үшін көрші гекстердің ресурстары бірден беріледі.
+- Лақтыру: түскен саны бар гекс жанындағы әр қонысқа 1 карта, әр қалаға 2 карта береді. Сүйектер әдепкіде — нағыз кездейсоқтық (random.org); «теңгерілген» режимде бұл 36 лақтырыстың колодасы, бір ойыншыға қатарынан екі жеті түспейді.
+- Жеті: 7-ден көп картасы барлар жартысын тастайды (төмен қарай дөңгелектеп). Лақтырған басқыншыларды (қарақшыны) гекске ауыстырады — гекс ресурс бермейді — және жанындағы ойыншыдан кездейсоқ карта алады.
+- Бағасы: жол — кірпіш + ағаш; қоныс — кірпіш + ағаш + жүн + астық; қала — 3 кен + 2 астық (өз қонысынан); даму картасы — кен + жүн + астық. Фишкалар: 15 жол, 5 қоныс, 4 қала.
+- Қоныстар бір-бірінен екі қырдан жақын емес және тек өз жолының жанында (бастаудан басқа).
+- Сауда: ойыншылармен — кез келген айырбас; банкпен 4:1; айлақта 3:1 (кез келген ресурс) немесе 2:1 (айлақтың өз ресурсы).
+- Даму карталары (25): 14 жауынгер (рыцарь — басқыншыларды ауыстырып, карта ұрлайды), 5 жеңіс ұпайы, 2 «жол салу», 2 «өнертабыс» (кез келген 2 ресурс), 2 «монополия». Бір жүрісте бір карта және сатып алған жүрісте емес; жеңіс ұпайы бірден есептеледі.
+- Ұпайлар: қоныс 1, қала 2, ең ұзын жол (қатарынан 5-тен) 2, ең үлкен әскер (3 жауынгерден) 2, ұпай картасы 1. Жеңіс — өз жүрісіңде 10 ұпай (әдепкіде, баптауда өзгертуге болады).
+- Журнал оқиғалары ағылшынша аталады: built (road/settlement/city), diceRolled, gained (лақтырыстан менің карталарым), stole, robberMoved, bankTrade, tradeOffered/tradeCompleted, devCardBought/devCardPlayed (knight = жауынгер), discarded, longestRoad, largestArmy, gameWon.
 
 Төменде менің ойындарым: қорытынды кесте және CSV түріндегі толық оқиғалар журналы (мен — «Мен»). «Жүріс» — жүріс нөмірі, бір айналым ойыншылар санына тең. «Бастау» — екі бастапқы қоныстың астындағы нүктелер қосындысы (6 және 8 = 5, 5 және 9 = 4, 4 және 10 = 3, 3 және 11 = 2, 2 және 12 = 1) және картадағы ең жақсы екі орынның мәні. Журналда «Мен» үшін playerLeft болса, одан кейін мен үшін бот жүрді — мұндай ойындарды бөлек белгіле, олар бойынша менің ойыным туралы қорытынды жасама.
 
@@ -124,7 +148,19 @@ const TX = {
     got: 'got',
     cards: 'cards',
     order: 'order',
-    prompt: `You are a strong player and coach of the board game about settling an island of hexes. Classic rules: resources brick, wood, wool, grain, ore; settlement 1 VP, city 2 VP, longest road and largest army 2 VP each, first to 10 VP wins, a 7 moves the robber.
+    prompt: `You are a strong player and coach of hex-based strategy board games. HistoricalHex is a standalone game in this genre: if you know similar island-settling board games, the rules broadly match, but check against the rules below, taken straight from the game engine.
+
+HISTORICALHEX RULES:
+- Board: 19 hexes (3–4 players) or 30 (5–6), each with a number 2–12, the desert has none. Resources: brick (hills), wood (forest), wool (pasture), grain (fields), ore (mountains). The bank holds 19 cards of each (24 for 5–6 players).
+- Setup: two settlements and two roads; the second settlement immediately yields its neighbouring hexes.
+- Rolls: a hex with the rolled number gives 1 card per adjacent settlement and 2 per city. Dice are truly random by default (random.org); in "balanced" mode they are a deck of all 36 rolls and one player never rolls two sevens in a row.
+- Seven: anyone with more than 7 cards discards half (rounded down). The roller moves the raiders (robber) to a hex, which then produces nothing, and steals a random card from a player there.
+- Costs: road brick + wood; settlement brick + wood + wool + grain; city 3 ore + 2 grain (upgrades a settlement); development card ore + wool + grain. Pieces: 15 roads, 5 settlements, 4 cities.
+- Settlements at least two edges apart and only on your own road (except in setup).
+- Trade: any deal with players; bank 4:1; harbors 3:1 (any) or 2:1 (the harbor's resource).
+- Development cards (25): 14 warriors (knight: moves the raiders and steals a card), 5 victory points, 2 road building, 2 year of plenty (any 2 resources), 2 monopoly. One per turn and not on the turn bought; a victory point counts at once.
+- Points: settlement 1, city 2, longest road (5+ in a row) 2, largest army (3+ warriors) 2, VP card 1. Win with 10 VP (the default; the target can be changed in settings) on your own turn.
+- Log events are named in English: built (road/settlement/city), diceRolled, gained (my cards from a roll), stole, robberMoved, bankTrade, tradeOffered/tradeCompleted, devCardBought/devCardPlayed (knight = warrior), discarded, longestRoad, largestArmy, gameWon.
 
 Below are my games: a summary table and the full event log as CSV (I am "Me"). "Turn" is the turn number; one round equals the number of players. "Start" is the sum of probability dots under my two starting settlements (6 and 8 = 5, 5 and 9 = 4, 4 and 10 = 3, 3 and 11 = 2, 2 and 12 = 1) next to what the two best spots on the map offered. If the log has playerLeft for "Me", a bot played for me after that: mark those games separately and draw no conclusions about my play from them.
 
