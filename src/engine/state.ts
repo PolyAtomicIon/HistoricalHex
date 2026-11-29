@@ -76,6 +76,10 @@ export interface GameSettings {
   vpToWin: number;
   /** Сбалансированные кубики: броски берутся из колоды всех 36 комбинаций (меньше серий одного числа). */
   balancedDice?: boolean;
+  /** Домашнее правило: за ход можно сыграть несколько карт развития (купленные в этот ход — всё равно нельзя). */
+  multiDev?: boolean;
+  /** Домашнее правило: карта «Победное очко» засчитывается только со следующего хода после покупки. */
+  vpNextTurn?: boolean;
 }
 
 export interface GameState {
@@ -131,6 +135,8 @@ export interface NewPlayer {
 export interface CreateGameOptions {
   vpToWin?: number;
   balancedDice?: boolean;
+  multiDev?: boolean;
+  vpNextTurn?: boolean;
 }
 
 export function createGame(newPlayers: readonly NewPlayer[], rng: Rng, options: CreateGameOptions = {}): GameState {
@@ -172,7 +178,12 @@ export function createGame(newPlayers: readonly NewPlayer[], rng: Rng, options: 
 
   return {
     phase: 'setup',
-    settings: { vpToWin: options.vpToWin ?? DEFAULT_VP_TO_WIN, ...(options.balancedDice ? { balancedDice: true } : {}) },
+    settings: {
+      vpToWin: options.vpToWin ?? DEFAULT_VP_TO_WIN,
+      ...(options.balancedDice ? { balancedDice: true } : {}),
+      ...(options.multiDev ? { multiDev: true } : {}),
+      ...(options.vpNextTurn ? { vpNextTurn: true } : {}),
+    },
     board,
     robberHex,
     players,

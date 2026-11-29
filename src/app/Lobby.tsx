@@ -78,7 +78,7 @@ export function Lobby({ room, tv = false }: { room: RoomView; tv?: boolean }) {
 
   const dice = diceList().find((d) => d.id === room.settings.dice);
   const timer = room.settings.turnSeconds > 0 ? L('{n} мин', '{n} мин', '{n} min', { n: Math.round((room.settings.turnSeconds / 60) * 10) / 10 }) : L('без таймера', 'таймерсіз', 'no timer');
-  const summary = `${dice?.label ?? L('Обычные кубики', 'Әдеттегі сүйек', 'Standard dice')} · ${L('до {n} очков', '{n} ұпайға дейін', 'to {n} points', { n: room.settings.vpToWin })} · ${timer}${room.settings.autoRoll ? ' · ' + L('автобросок', 'авто лақтыру', 'auto-roll') : ''}`;
+  const summary = `${dice?.label ?? L('Обычные кубики', 'Әдеттегі сүйек', 'Standard dice')} · ${L('до {n} очков', '{n} ұпайға дейін', 'to {n} points', { n: room.settings.vpToWin })} · ${timer}${room.settings.autoRoll ? ' · ' + L('автобросок', 'авто лақтыру', 'auto-roll') : ''}${room.settings.multiDev || room.settings.vpNextTurn ? ' · ' + L('свои правила карт', 'карталардың өз ережесі', 'house card rules') : ''}`;
   const slots = Array.from({ length: 6 }, (_, i) => room.lobby[i]);
 
   return (
@@ -333,6 +333,33 @@ export function Lobby({ room, tv = false }: { room: RoomView; tv?: boolean }) {
                 {v}
               </button>
             ))}
+          </div>
+          <div className="label">{L('Карты развития', 'Даму карталары', 'Development cards')}</div>
+          <div className="list">
+            <button className="item" onClick={() => conn.send({ t: 'settings', settings: { multiDev: !room.settings.multiDev } })}>
+              <Icon name="cards" />
+              <span className="grow">
+                <span className="t">{L('Несколько карт за ход', 'Бір жүрісте бірнеше карта', 'Several cards per turn')}</span>
+                <span className="s" style={{ display: 'block' }}>
+                  {room.settings.multiDev
+                    ? L('Можно сыграть сколько угодно карт (кроме купленных в этот ход)', 'Қанша карта болса да ойнауға болады (осы жүрісте сатып алынғаннан басқа)', 'Play as many as you like (except ones bought this turn)')
+                    : L('Как в оригинале: одна карта за ход', 'Түпнұсқадағыдай: бір жүрісте бір карта', 'Original rules: one card per turn')}
+                </span>
+              </span>
+              <span className={`switch ${room.settings.multiDev ? 'on' : ''}`} aria-hidden />
+            </button>
+            <button className="item" onClick={() => conn.send({ t: 'settings', settings: { vpNextTurn: !room.settings.vpNextTurn } })}>
+              <Icon name="star" />
+              <span className="grow">
+                <span className="t">{L('Очко с карты — со следующего хода', 'Картадағы ұпай — келесі жүрістен', 'Point card counts next turn')}</span>
+                <span className="s" style={{ display: 'block' }}>
+                  {room.settings.vpNextTurn
+                    ? L('Купленное «Победное очко» засчитывается только со следующего хода', 'Сатып алынған «Жеңіс ұпайы» тек келесі жүрістен есептеледі', 'A bought victory point counts only from the next turn')
+                    : L('Как в оригинале: очко засчитывается сразу после покупки', 'Түпнұсқадағыдай: ұпай сатып алғаннан кейін бірден есептеледі', 'Original rules: the point counts right after buying')}
+                </span>
+              </span>
+              <span className={`switch ${room.settings.vpNextTurn ? 'on' : ''}`} aria-hidden />
+            </button>
           </div>
           <TurnSettings settings={room.settings} editable />
           <button className="btn primary wide" onClick={() => setSheet(null)}>

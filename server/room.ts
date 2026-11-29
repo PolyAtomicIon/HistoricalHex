@@ -341,6 +341,8 @@ export class Room {
       next.reconnectSeconds = Math.round(patch.reconnectSeconds);
     }
     if (patch.offlineBot !== undefined) next.offlineBot = !!patch.offlineBot;
+    if (patch.multiDev !== undefined) next.multiDev = !!patch.multiDev;
+    if (patch.vpNextTurn !== undefined) next.vpNextTurn = !!patch.vpNextTurn;
     if (patch.dice && ['randomOrg', 'balanced', 'random', 'physical'].includes(patch.dice)) next.dice = patch.dice;
     if (typeof patch.lore === 'string' && /^[a-z0-9-]{1,32}$/.test(patch.lore)) next.lore = patch.lore;
     this.settings = next;
@@ -388,7 +390,7 @@ export class Room {
     const state = createGame(
       seats.map((s) => ({ id: s.id, name: s.name, color: s.color!, ...(s.bot ? { bot: s.bot } : {}) })),
       cryptoRng,
-      { vpToWin: this.settings.vpToWin, balancedDice: this.settings.dice === 'balanced' },
+      { vpToWin: this.settings.vpToWin, balancedDice: this.settings.dice === 'balanced', multiDev: !!this.settings.multiDev, vpNextTurn: !!this.settings.vpNextTurn },
     );
     this.status = 'playing';
     this.plans.clear();

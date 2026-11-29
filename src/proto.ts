@@ -28,6 +28,10 @@ export interface RoomSettings {
   autoRoll: boolean;
   /** Темп: сколько боты и автоход ждут, пока люди досмотрят события. */
   pace?: Pace;
+  /** Домашнее правило: несколько карт развития за ход. */
+  multiDev?: boolean;
+  /** Домашнее правило: «Победное очко» засчитывается со следующего хода. */
+  vpNextTurn?: boolean;
 }
 
 export type Pace = 'calm' | 'normal' | 'fast' | 'turbo';

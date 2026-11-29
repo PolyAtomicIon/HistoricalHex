@@ -140,3 +140,37 @@ describe('карты прогресса', () => {
     expect(s.winner).toBe('a');
   });
 });
+
+describe('домашние правила карт развития', () => {
+  it('несколько карт за ход, если включено; купленную в этот ход — всё равно нельзя', () => {
+    let s = mainPhase(newGame(3));
+    s.settings.multiDev = true;
+    giveCard(s, 'a', 'monopoly');
+    giveCard(s, 'a', 'yearOfPlenty');
+    giveCard(s, 'a', 'roadBuilding', 1);
+    s = act(s, 'a', { type: 'playMonopoly', resource: 'ore' });
+    expect(toPrivateView(s, 'a').devCards.find((c) => c.type === 'yearOfPlenty')?.playable).toBe(true);
+    s = act(s, 'a', { type: 'playYearOfPlenty', resources: ['ore', 'wheat'] });
+    expect(s.players.a.devCards.map((c) => c.type)).toEqual(['roadBuilding']);
+    expect(toPrivateView(s, 'a').devCards[0].playable).toBe(false);
+    expect(actFail(s, 'a', { type: 'playRoadBuilding' })).toBe('Эту карту купили в этот ход — сыграть её можно со следующего');
+  });
+
+  it('«Победное очко» со следующего хода: в ход покупки не считается и не даёт победу', () => {
+    const s = mainPhase(newGame(3));
+    s.settings.vpNextTurn = true;
+    const before = victoryPoints(s, 'a');
+    giveCard(s, 'a', 'victoryPoint', s.turn);
+    expect(victoryPoints(s, 'a')).toBe(before);
+    expect(toPrivateView(s, 'a').hiddenPoints).toBe(0);
+    s.turn += 1;
+    expect(victoryPoints(s, 'a')).toBe(before + 1);
+  });
+
+  it('без правила «Победное очко» считается сразу', () => {
+    const s = mainPhase(newGame(3));
+    const before = victoryPoints(s, 'a');
+    giveCard(s, 'a', 'victoryPoint', s.turn);
+    expect(victoryPoints(s, 'a')).toBe(before + 1);
+  });
+});

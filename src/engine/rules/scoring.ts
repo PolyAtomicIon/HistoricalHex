@@ -133,7 +133,9 @@ export function publicVictoryPoints(s: Pick<GameState, 'buildings' | 'longestRoa
 }
 
 export function hiddenVictoryPoints(s: GameState, pid: PlayerId): number {
-  return s.players[pid].devCards.filter((c) => c.type === 'victoryPoint').length;
+  // Домашнее правило «очко со следующего хода»: карта, купленная в этот ход, пока не считается
+  const fresh = s.settings?.vpNextTurn && s.phase !== 'finished';
+  return s.players[pid].devCards.filter((c) => c.type === 'victoryPoint' && !(fresh && c.boughtTurn >= s.turn)).length;
 }
 
 export function victoryPoints(s: GameState, pid: PlayerId): number {

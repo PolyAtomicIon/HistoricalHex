@@ -493,7 +493,7 @@ function takeDevCard(c: Ctx, type: Exclude<GameState['devDeck'][number], 'victor
   if (c.s.phase === 'roll') fail('Сначала брось кубики — карты развития играются после броска');
   requirePhase(c, 'main');
   const { s, actor } = c;
-  if (s.devCardPlayed) fail('За ход можно сыграть только одну карту развития');
+  if (s.devCardPlayed && !s.settings.multiDev) fail('За ход можно сыграть только одну карту развития');
   const cards = s.players[actor].devCards;
   const idx = cards.findIndex((card) => card.type === type && card.boughtTurn < s.turn);
   if (idx < 0) {
