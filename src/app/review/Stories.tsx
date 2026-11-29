@@ -308,8 +308,8 @@ function singleSlides(g: ReviewGame, onPage: () => void, onClose: () => void): S
     });
   }
   // Разбор по ходам: главная ошибка и лучший ход — «ход N: было так → лучше так»
-  const { bad, good } = keyMoments(g);
-  for (const m of [bad, good].filter((x): x is Moment => !!x)) out.push(momentSlide(g, m));
+  const key = keyMoments(g);
+  key.forEach((m, k) => out.push(momentSlide(g, m, key.length > 1 ? L('Момент {k} из {n}', '{n} сәттің {k}-сі', 'Moment {k} of {n}', { k: k + 1, n: key.length }) : undefined)));
   const tip = tipForGame(g);
   const t = tipText(tip);
   out.push({
@@ -321,7 +321,7 @@ function singleSlides(g: ReviewGame, onPage: () => void, onClose: () => void): S
         <span className="rv-st-lbl">{L('Совет на следующую', 'Келесіге кеңес', 'Tip for next time')}</span>
         <Words text={t.title} />
         <TipArt code={tip} era={g.era} numbers={g.setupNumbers} />
-        {tipFact(tip, g) && <p className="rv-st-fact">{L('В этой партии: {f}', 'Бұл ойында: {f}', 'This game: {f}', { f: lc(tipFact(tip, g)!) })}</p>}
+        {tipFact(tip, g) && <p className="rv-st-fact">{L('В этой партии: {f}', 'Бұл ойында: {f}', 'This game: {f}', { f: tipFact(tip, g)! })}</p>}
         <p className="rv-st-text">{t.text}</p>
       </>
     ),
@@ -332,18 +332,28 @@ function singleSlides(g: ReviewGame, onPage: () => void, onClose: () => void): S
 
 // ───────────────────────── 2–3 выбранные партии ─────────────────────────
 
-const lc = (x: string) => x[0].toLowerCase() + x.slice(1);
 const winnerOf = (g: ReviewGame) => g.turning?.find((t) => t.code === 'ahead' || t.code === 'sprint')?.by?.name;
 const sevRank = (m: Moment) => (m.severity === 'mistake' ? 0 : m.severity === 'missed' ? 1 : 2);
 
-/** Главная ошибка (с вариантом на карте — в первую очередь) и лучший ход партии. */
-function keyMoments(g: ReviewGame): { bad?: Moment; good?: Moment } {
+/** Ключевые моменты для сторис: до `bad` ошибок (разные ходы, сначала самые дорогие и те, что видно на карте) и один сильный ход — по порядку партии. */
+function keyMoments(g: ReviewGame, bad = 3): Moment[] {
   const ms = g.moments ?? [];
   const gap = (m: Moment) => ('gap' in m && typeof m.gap === 'number' ? m.gap : 0);
   const onBoard = (m: Moment) => (m.decision !== undefined && g.play?.board ? 0 : 1);
-  const bad = ms.filter((m) => m.severity !== 'good').sort((a, b) => sevRank(a) - sevRank(b) || onBoard(a) - onBoard(b) || gap(b) - gap(a))[0];
-  const good = ms.find((m) => m.severity === 'good' && m.kind !== 'setup') ?? ms.find((m) => m.severity === 'good');
-  return { bad, good };
+  const turns = new Set<number>();
+  // одна и та же ошибка дважды («упустил дорогу» на 18-м и 24-м ходу) — показываем первую
+  const seen = new Set<string>();
+  const sig = (m: Moment) => ('best' in m && m.best ? `${m.kind}:${m.best.code}:${[...m.best.why].sort((a, b) => b.v - a.v)[0]?.k ?? ''}` : `${m.kind}:${m.turn}`);
+  // из одинаковых ошибок — самая ранняя: с неё всё и началось
+  const first = new Map<string, number>();
+  for (const m of ms) if (m.severity !== 'good' && !first.has(sig(m))) first.set(sig(m), m.turn);
+  const worst = ms
+    .filter((m) => m.severity !== 'good' && first.get(sig(m)) === m.turn)
+    .sort((a, b) => sevRank(a) - sevRank(b) || onBoard(a) - onBoard(b) || gap(b) - gap(a))
+    .filter((m) => (turns.has(m.turn) || seen.has(sig(m)) ? false : (turns.add(m.turn), seen.add(sig(m)), true)))
+    .slice(0, bad);
+  const good = ms.find((m) => m.severity === 'good' && m.kind !== 'setup' && !turns.has(m.turn)) ?? ms.find((m) => m.severity === 'good' && !turns.has(m.turn));
+  return [...worst, ...(good ? [good] : [])].sort((a, b) => a.turn - b.turn);
 }
 
 function momentSlide(g: ReviewGame, m: Moment, tag?: string): Slide {
@@ -357,10 +367,9 @@ function momentSlide(g: ReviewGame, m: Moment, tag?: string): Slide {
     body: (
       <>
         <span className={`rv-st-lbl ${m.severity === 'good' ? 'gold' : ''}`}>
-          {tag ? `${tag} · ` : ''}
-          {m.severity === 'good' ? L('Сильный ход', 'Күшті жүріс', 'Strong move') : L('Ключевой момент', 'Шешуші сәт', 'Key moment')} · {m.turn ? L('ход {t}', '{t}-жүріс', 'turn {t}', { t: m.turn }) : L('расстановка', 'орналастыру', 'setup')}
+          {tag ?? (m.severity === 'good' ? L('Сильный ход', 'Күшті жүріс', 'Strong move') : L('Ключевой момент', 'Шешуші сәт', 'Key moment'))} · {m.turn ? L('ход {t}', '{t}-жүріс', 'turn {t}', { t: m.turn }) : L('расстановка', 'орналастыру', 'setup')}
         </span>
-        <Words text={mt.title} />
+        <Words text={mt.title} small />
         <p className="rv-st-text">{mt.body}</p>
         {mt.better && <p className="rv-st-better">{mt.better}</p>}
         {dec && g.play?.board && dec.bestIndex !== dec.chosenIndex && (
@@ -451,9 +460,7 @@ function fewSlides(data: ReviewData, onPage: () => void, onClose: () => void): S
           </>
         ),
       });
-    const { bad, good } = keyMoments(g);
-    const m = bad ?? good;
-    if (m) out.push(momentSlide(g, m, tag(k)));
+    for (const m of keyMoments(g, 2).filter((x) => x.severity !== 'good').slice(0, 2)) out.push(momentSlide(g, m, tag(k)));
   });
   s.tips
     .filter((c) => c !== 'keep')
@@ -545,9 +552,9 @@ function Mentor({ text }: { text: string }) {
 }
 
 /** Заголовок появляется по словам. */
-function Words({ text }: { text: string }) {
+function Words({ text, small }: { text: string; small?: boolean }) {
   return (
-    <h2 className="rv-st-title rv-words" aria-label={text}>
+    <h2 className={`rv-st-title rv-words ${small ? 'sm' : ''}`} aria-label={text}>
       {text.split(' ').map((w, k) => (
         <span key={k} aria-hidden style={{ animationDelay: `${120 + k * 70}ms` }}>
           {w}{' '}

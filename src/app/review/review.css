@@ -571,7 +571,7 @@ html[data-theme='light'] .rv-stories, html[data-theme='light'] .rv-hero { --rv-g
 .rv-replay-row .btn { width: 44px; height: 44px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
 .rv-replay-row input[type='range'] { width: 100%; accent-color: #f2b544; height: 28px; }
 
-.rv-st-art.board { height: 58%; background: var(--sea-deep, #1c4a6e); }
+.rv-st-art.board { height: 50%; background: var(--sea-deep, #1c4a6e); }
 .rv-st-art.board .rv-st-board { width: 100%; height: 100%; }
 @media (prefers-reduced-motion: no-preference) {
   .rv-st-art.board { animation: rv-art-in 600ms var(--ease-out) both; }
@@ -644,3 +644,4 @@ html[data-theme='light'] .rv-stories, html[data-theme='light'] .rv-hero { --rv-g
 .rv-progress { gap: 10px; padding: 14px 16px; }
 .rv-turn-plan { font-size: 13px; color: var(--ink-2); padding: 4px 8px; border-radius: 8px; background: rgba(var(--fg-rgb), 0.05); }
 .rv-turn-plan.weak { background: rgba(242, 181, 68, 0.14); color: var(--ink); }
+.rv-st-title.sm { font-size: 26px; line-height: 1.12; }

@@ -126,6 +126,67 @@ export function whyChip(w: WhyPart): string {
   }
 }
 
+/** Что давал вариант — по-человечески, с последствием: «сразу +2 очка за самую длинную дорогу». */
+function gainPhrase(w: WhyPart): string | undefined {
+  const n = w.n ?? 0;
+  switch (w.k) {
+    case 'win':
+      return L('победу в этот же ход', 'осы жүрісте жеңіс', 'the win on the spot');
+    case 'lr':
+      return L('«Самую длинную дорогу» — сразу +2 очка', '«Ең ұзын жол» — бірден +2 ұпай', 'the Longest road: +2 points at once');
+    case 'army':
+      return L('«Самое большое войско» — +2 очка', '«Ең үлкен әскер» — +2 ұпай', 'the Largest army: +2 points');
+    case 'vp':
+      return L('+1 очко сразу', 'бірден +1 ұпай', '+1 point at once');
+    case 'prod':
+      return n ? L('доход +{n} (лишняя карта примерно каждые {k} бросков)', 'табыс +{n} (шамамен әр {k} лақтырыста қосымша карта)', '+{n} income (an extra card about every {k} rolls)', { n: pipsW(n), k: Math.max(1, Math.round(36 / n)) }) : undefined;
+    case 'spot':
+      return n >= 5 ? L('путь к хорошему месту под дом ({n})', 'үйге жақсы орынға жол ({n})', 'a path to a good house spot ({n})', { n: pipsW(n) }) : undefined;
+    case 'lrStep':
+      return n ? L('ещё {n} до «Самой длинной дороги»', '«Ең ұзын жолға» тағы {n}', '{n} closer to the Longest road', { n }) : undefined;
+    case 'lrDefend':
+      return L('защиту твоей «Самой длинной дороги»', '«Ең ұзын жолыңды» қорғау', 'protection for your Longest road');
+    case 'newRes':
+      return L('ресурс, которого у тебя не было', 'сенде жоқ ресурс', 'a resource you lacked');
+    case 'harbor':
+      return L('гавань — обмены дешевле', 'айлақ — айырбас арзанырақ', 'a harbor for cheaper trades');
+    case 'dev':
+      return L('карту развития', 'даму картасы', 'a development card');
+    case 'block':
+      return L('меньше карт соперникам с этого гекса', 'қарсыластарға бұл гекстен аз карта', 'fewer cards for rivals from that hex');
+    case 'leader':
+      return L('удар по лидеру', 'көшбасшыға соққы', 'a hit on the leader');
+    case 'unblock':
+      return L('твой гекс снова приносит карты', 'гексің қайта карта береді', 'your hex producing again');
+    default:
+      return undefined;
+  }
+}
+function gainsOf(o?: DecisionOption): string {
+  if (!o) return '';
+  const g = [...o.why]
+    .filter((w) => w.v > 0)
+    .sort((a, b) => b.v - a.v)
+    .map(gainPhrase)
+    .filter((x): x is string => !!x);
+  return [...new Set(g)].slice(0, 2).join(L(' и ', ' және ', ' and '));
+}
+/** Короткое имя постройки для фразы «хватало на …». */
+function thing(o: DecisionOption): string {
+  switch (o.code) {
+    case 'city':
+      return L('город', 'қала', 'a city');
+    case 'settlement':
+      return L('поселение', 'қоныс', 'a settlement');
+    case 'road':
+      return L('дорогу', 'жол', 'a road');
+    case 'dev':
+      return L('карту развития', 'даму картасы', 'a dev card');
+    default:
+      return optionLabel(o);
+  }
+}
+
 export interface MomentText {
   title: string;
   body: string;
@@ -142,16 +203,36 @@ export function momentText(m: Moment): MomentText {
         body: L('Выбрал: {s}.', 'Таңдадың: {s}.', 'You chose: {s}.', { s: spotLabel(m.chosen.spot) }) + (m.lacks?.length ? ' ' + L('На старте не было: {r}.', 'Бастауда болмады: {r}.', 'Your start lacked: {r}.', { r: m.lacks.map(resName).join(', ') }) : ''),
         better: m.severity === 'good' ? undefined : L('Лучше было: {s}.', 'Жақсырақ еді: {s}.', 'Better: {s}.', { s: spotLabel(m.best.spot) }),
       };
-    case 'option':
+    case 'option': {
+      const b = m.best;
+      const hasLr = b.why.some((w) => w.k === 'lr' && w.v > 0);
+      const title = hasLr
+        ? L('упустил «Самую длинную дорогу»', '«Ең ұзын жолды» жіберіп алдың', 'missed the Longest road')
+        : b.why.some((w) => w.k === 'win' && w.v > 0)
+          ? L('мог выиграть', 'жеңуге болатын еді', 'you could have won')
+          : b.code === 'city'
+            ? L('можно было поставить город', 'қала салуға болатын еді', 'a city was possible')
+            : b.code === 'settlement'
+              ? L('можно было поставить поселение', 'қоныс салуға болатын еді', 'a settlement was possible')
+              : L('ход был сильнее', 'күштірек жүріс болды', 'a stronger move existed');
+      const via = b.bank?.length || b.trade ? L(' (через обмен)', ' (айырбас арқылы)', ' (with a trade)') : '';
+      const did =
+        m.chosen.code === 'end'
+          ? L('Ты закончил ход, ничего не построив', 'Сен ештеңе салмай жүрісті аяқтадың', 'You ended the turn without building')
+          : L('Ты выбрал: {c}', 'Сен таңдадың: {c}', 'You chose: {c}', { c: optionLabel(m.chosen) });
+      const again = m.repeat > 1 ? L(' — и так {n} подряд', ' — қатарынан {n}', ', {n} in a row', { n: turnsW(m.repeat) }) : '';
+      const gain = gainsOf(b);
       return {
-        title: `${turn}: ${L('был вариант сильнее', 'күштірек нұсқа болды', 'a stronger move existed')}`,
+        title: `${turn}: ${title}`,
         body:
-          L('На руке: {h}. Ты выбрал: {c}.', 'Қолда: {h}. Таңдауың: {c}.', 'Hand: {h}. You chose: {c}.', { h: resList(m.hand) || L('пусто', 'бос', 'empty'), c: optionLabel(m.chosen) }) +
-          (m.repeat > 1 ? ' ' + L('Так {n} подряд.', 'Қатарынан {n}.', '{n} in a row.', { n: turnsW(m.repeat) }) : ''),
+          L('На руке: {h} — хватало на {t}{v}.', 'Қолда: {h} — {t} салуға жетті{v}.', 'In hand: {h}, enough for {t}{v}.', { h: resList(m.hand) || L('пусто', 'бос', 'nothing'), t: thing(b), v: via }) +
+          ' ' + did + again + '.',
         better:
-          L('Лучше: {b}.', 'Жақсырақ: {b}.', 'Better: {b}.', { b: optionLabel(m.best) }) +
-          (m.doneTurn ? ' ' + L('Сделал только на ходу {t}.', 'Тек {t}-жүрісте жасадың.', 'You only did it on turn {t}.', { t: m.doneTurn }) : ''),
+          L('Лучше: построить {b}{v} — оранжевым на карте.', 'Жақсырақ: {b} салу{v} — картада сарғышпен.', 'Better: build {b}{v}, orange on the map.', { b: thing(b), v: via }) +
+          (gain ? ' ' + L('Это давало {g}.', 'Бұл берер еді: {g}.', 'It gave {g}.', { g: gain }) : '') +
+          (m.doneTurn ? ' ' + L('Ты сделал это только на ходу {t} — на {d} позже.', 'Мұны тек {t}-жүрісте жасадың — {d} кейін.', 'You only did it on turn {t}, {d} later.', { t: m.doneTurn, d: turnsW(m.doneTurn - m.turn) }) : ''),
       };
+    }
     case 'goodOption':
       return { title: `${turn}: ${L('точный ход', 'дәл жүріс', 'sharp move')}`, body: L('{c} — лучший вариант из возможных.', '{c} — ең жақсы нұсқа.', '{c} was the best option.', { c: cap(optionLabel(m.chosen)) }) };
     case 'robber': {
@@ -168,7 +249,12 @@ export function momentText(m: Moment): MomentText {
           : m.reason === 'selfBlock'
             ? L('Закрыл свой же гекс.', 'Өз гексіңді жаптың.', 'You blocked your own hex.')
             : L('Слабое место для разбойника.', 'Қарақшыға әлсіз орын.', 'A weak spot for the robber.');
-      return { title: `${turn}: ${L('разбойник', 'қарақшы', 'robber')}`, body: L('Поставил: {h}. {w}', 'Қойдың: {h}. {w}', 'You placed it: {h}. {w}', { h: hex, w: why }), better: L('Лучше: {b}.', 'Жақсырақ: {b}.', 'Better: {b}.', { b: optionLabel(m.best) }) };
+      const rg = gainsOf(m.best);
+      return {
+        title: `${turn}: ${m.reason === 'leaderIgnored' ? L('разбойник мимо лидера', 'қарақшы көшбасшыға тимеді', 'robber missed the leader') : m.reason === 'selfBlock' ? L('разбойник на своём гексе', 'қарақшы өз гексіңде', 'robber on your own hex') : L('разбойник не туда', 'қарақшы дұрыс емес жерде', 'robber in the wrong place')}`,
+        body: L('Ты поставил разбойника: {h}. {w}', 'Қарақшыны қойдың: {h}. {w}', 'You put the robber on {h}. {w}', { h: hex, w: why }),
+        better: L('Лучше: {b} (оранжевым на карте).', 'Жақсырақ: {b} (картада сарғышпен).', 'Better: {b} (orange on the map).', { b: optionLabel(m.best) }) + (rg ? ' ' + L('Это давало {g}.', 'Бұл берер еді: {g}.', 'It gave {g}.', { g: rg }) : ''),
+      };
     }
     case 'knightHeld':
       return {
