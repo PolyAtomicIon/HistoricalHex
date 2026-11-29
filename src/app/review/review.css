@@ -520,3 +520,68 @@ html[data-theme='light'] .rv-stories, html[data-theme='light'] .rv-hero { --rv-g
 .rv-act.dim { color: var(--ink-3); background: none; padding-left: 0; }
 .rv-turn:not(.me) .rv-turn-h b, .rv-turn:not(.me) .rv-act { color: var(--ink-2); }
 .rv-turn-dec .rv-link { font-size: 13px; padding: 2px 0; }
+
+/* ── поле партии: мини-поле момента, просмотрщик, поле в сторис ── */
+.rv-hero-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.rv-mboard { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.rv-mboard-map { position: relative; height: 260px; border-radius: 16px; overflow: hidden; background: var(--sea-deep, #1c4a6e); }
+.rv-mboard-legend { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.rv-mboard-legend i, .rv-replay-mark i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; margin-right: 4px; }
+.rv-mboard-legend i.me, .rv-replay-mark i.me { background: #d94841; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7); }
+.rv-mboard-legend i.best, .rv-replay-mark i.best { background: transparent; box-shadow: 0 0 0 2px var(--rv-gold); }
+.rv-turn-map { border: 0; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: rgba(var(--fg-rgb), 0.08); color: var(--ink-2); flex: none; }
+
+.rv-replay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  background: var(--sea-deep, #1c4a6e);
+  color: #f6f3ec;
+  --ink: #f6f3ec;
+  --ink-2: rgba(246, 243, 236, 0.8);
+  --ink-3: rgba(246, 243, 236, 0.55);
+  --fg-rgb: 255, 255, 255;
+  --rv-gold-text: #f2b544;
+  color-scheme: dark;
+}
+.rv-replay-top { display: flex; align-items: center; gap: 10px; padding: calc(var(--safe-t) + 10px) 14px 8px; background: linear-gradient(180deg, rgba(7, 19, 29, 0.85), rgba(7, 19, 29, 0)); position: relative; z-index: 2; }
+.rv-replay-top .rv-back { background: rgba(0, 0, 0, 0.35); color: #fff; }
+.rv-replay-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rv-replay-t b { font: 800 18px var(--f-display); }
+.rv-replay-t small { font-size: 13px; color: rgba(246, 243, 236, 0.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.rv-replay-mode { display: flex; padding: 3px; border-radius: 999px; background: rgba(0, 0, 0, 0.35); }
+.rv-replay-mode button { border: 0; background: none; color: rgba(246, 243, 236, 0.75); font: 800 13px var(--f-body); padding: 7px 12px; border-radius: 999px; }
+.rv-replay-mode button.on { background: #f6f3ec; color: #07131d; }
+.rv-replay-map { flex: 1; min-height: 0; position: relative; }
+.rv-replay-ctl { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px calc(var(--safe-b) + 14px); background: linear-gradient(0deg, rgba(7, 19, 29, 0.95), rgba(7, 19, 29, 0.6)); }
+.rv-replay-mark, .rv-replay-acts { margin: 0; font-size: 14px; line-height: 1.4; }
+.rv-replay-acts { color: rgba(246, 243, 236, 0.75); }
+.rv-replay-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 10px; align-items: center; }
+.rv-replay-row .btn { width: 44px; height: 44px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+.rv-replay-row input[type='range'] { width: 100%; accent-color: #f2b544; height: 28px; }
+
+.rv-st-art.board { height: 58%; background: var(--sea-deep, #1c4a6e); }
+.rv-st-art.board .rv-st-board { width: 100%; height: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .rv-st-art.board { animation: rv-art-in 600ms var(--ease-out) both; }
+}
+/* У поля в игре отступы под верхнюю плашку и док; в разборе их нет */
+.rv-mboard-map { --board-pad: 6px; }
+.rv-replay-map { --board-pad: 4px 6px; }
+.rv-st-art.board { --board-pad: calc(var(--safe-t) + 40px) 6px 6px; }
+.rv-replay-mark { display: flex; flex-direction: column; gap: 4px; }
+.rv-mboard-legend i.best, .rv-replay-mark i.best { background: #f08a24; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7); }
+/* «Лучше» на поле разбора: заливка, толстый контур и пульс — в игре призрак тонкий пунктир для планировщика */
+:is(.rv-mboard-map, .rv-replay-map, .rv-st-art.board) .b2d .ghost { opacity: 1; }
+:is(.rv-mboard-map, .rv-replay-map, .rv-st-art.board) .b2d .ghost path { fill: rgba(240, 138, 36, 0.75); stroke: #fff !important; stroke-width: 0.06; stroke-dasharray: none; }
+:is(.rv-mboard-map, .rv-replay-map, .rv-st-art.board) .b2d .rd-ghost { stroke: #f08a24 !important; stroke-dasharray: none; opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.rv-mboard-map, .rv-replay-map, .rv-st-art.board) .b2d .ghost path { animation: rv-ghost 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+}
+@keyframes rv-ghost { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.rv-st-legend { margin: 0; display: flex; gap: 16px; justify-content: center; font-size: 14px; color: rgba(246, 243, 236, 0.75); }
+.rv-st-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7); }
+.rv-st-legend i.me { background: #d94841; }
+.rv-st-legend i.best { background: #f08a24; }

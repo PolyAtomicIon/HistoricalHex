@@ -25,6 +25,7 @@ import type {
   Moment,
   PlayAccuracy,
   PlayerRef,
+  ReplayStep,
   ResCount,
   SpotInfo,
   TimelineAct,
@@ -292,6 +293,8 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
 
   // ── результат ──
   const timeline: TimelineTurn[] = [];
+  const steps: ReplayStep[] = [];
+  const robber0 = robber;
   const decisions: Decision[] = [];
   const moments: Moment[] = [];
   const vpSeries: { turn: number; vp: Record<string, number> }[] = [];
@@ -531,6 +534,7 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
   };
 
   const addDecision = (d: Decision): number => {
+    d.step = steps.length;
     decisions.push(d);
     const idx = decisions.length - 1;
     if (cur) (cur.decisions ??= []).push(idx);
@@ -766,6 +770,7 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
         }
         if (kind === 'road') roads[at] = p!;
         else buildings[at] = { owner: p!, kind };
+        steps.push([turn, ref(p!).seat, kind === 'road' ? 'r' : kind === 'city' ? 'c' : 's', at]);
         if (!free) hand(p!).add(COSTS[kind], -1);
         if (mine || kind !== 'road') act({ a: kind, at: sec(t), target: at, ...(free ? { free: true } : {}), ...(kind !== 'road' ? { spot: spotInfo(at) } : {}) });
         else if (cur && turn > 0) cur.roads = (cur.roads ?? 0) + 1;
@@ -968,6 +973,7 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
         }
         if (!mine && myPipsOn(hex) > 0) robbedMe++;
         robber = hex;
+        steps.push([turn, ref(p!).seat, 'x', hex]);
         pendingKnight = false;
         act({ a: 'robber', at: sec(t), hex: hexInfo(hex), ...(victim ? { victim: ref(victim) } : {}) });
         break;
@@ -1167,7 +1173,13 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
     moments,
     turning,
     accuracy,
-    play: { timeline, decisions },
+    play: {
+      timeline,
+      decisions,
+      board: { layout: board.layout, hexes: board.hexes.map((h) => ({ id: h.id, q: h.q, r: h.r, terrain: h.terrain, ...(h.number ? { number: h.number } : {}) })), harbors: (board.harbors ?? []).map((h) => ({ edge: h.edge, type: h.type })), ...(robber0 ? { robber: robber0 } : {}) },
+      steps,
+      seats: g.players.map((x) => ref(x.pid)),
+    },
     finalHand: { ...my.lo },
     finalCards: Object.fromEntries(Object.entries(hands).map(([p, h]) => [p, h.total])),
   };

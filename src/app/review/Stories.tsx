@@ -6,6 +6,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { L } from '../../i18n/l';
 import type { Moment, MomentKind, ReviewData, ReviewGame, TipCode, WhyCode } from '../../review/types';
 import { momentText } from './momentText';
+import { StoryBoard } from './ReplayBoard';
 import { haptic, sfx } from '../../fx';
 import { eraCoverMd } from '../era';
 import { Icon } from '../icons';
@@ -16,6 +17,8 @@ interface Slide {
   key: string;
   /** Картина слайда (верхняя часть экрана). */
   art: string;
+  /** Вместо картины — поле партии в этот момент. */
+  board?: ReactNode;
   body: ReactNode;
   /** Звук и вибрация при появлении. */
   enter?: () => void;
@@ -86,8 +89,8 @@ export function Stories({ data, single, period, onClose, onPage }: { data: Revie
   const s = slides[i];
   return (
     <div className={`rv-stories ${paused ? 'paused' : ''}`} role="dialog" aria-modal="true" aria-label={L('Разбор партий', 'Ойындарды талдау', 'Game review')}>
-      <div key={s.key + '-art'} className="rv-st-art" aria-hidden>
-        <img src={s.art} alt="" onError={(e) => ((e.currentTarget as HTMLImageElement).style.opacity = '0')} />
+      <div key={s.key + '-art'} className={`rv-st-art ${s.board ? 'board' : ''}`} aria-hidden>
+        {s.board ?? <img src={s.art} alt="" onError={(e) => ((e.currentTarget as HTMLImageElement).style.opacity = '0')} />}
       </div>
       <span className="rv-st-shade" aria-hidden />
       <Sparkles key={s.key + '-sp'} />
@@ -317,9 +320,11 @@ function singleSlides(g: ReviewGame, onPage: () => void, onClose: () => void): S
   const good = ms.find((m) => m.severity === 'good');
   for (const m of [bad, good].filter((x): x is Moment => !!x)) {
     const mt = momentText(m);
+    const dec = m.decision !== undefined ? g.play?.decisions[m.decision] : undefined;
     out.push({
       key: `moment-${m.kind}-${m.turn}`,
       art: ART(MOMENT_ART[m.kind] ?? 'keep'),
+      ...(dec && g.play?.board ? { board: <StoryBoard play={g.play} d={dec} era={g.era} /> } : {}),
       enter: () => (m.severity === 'good' ? (sfx.play('chime'), haptic('success')) : sfx.play('tudum')),
       body: (
         <>
@@ -329,6 +334,16 @@ function singleSlides(g: ReviewGame, onPage: () => void, onClose: () => void): S
           <Words text={mt.title} />
           <p className="rv-st-text">{mt.body}</p>
           {mt.better && <p className="rv-st-better">{mt.better}</p>}
+          {dec && g.play?.board && dec.bestIndex !== dec.chosenIndex && (
+            <p className="rv-st-legend">
+              <span>
+                <i className="me" /> {L('твой ход', 'сенің жүрісің', 'your move')}
+              </span>
+              <span>
+                <i className="best" /> {L('лучше', 'жақсырақ', 'better')}
+              </span>
+            </p>
+          )}
         </>
       ),
     });

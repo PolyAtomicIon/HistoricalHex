@@ -11,6 +11,7 @@ import { Icon } from '../icons';
 import { PointsHex } from './Art';
 import { actText, clock, momentText, optionLabel, resList, turningText, whyChip } from './momentText';
 import { placeText } from './text';
+import { MomentBoard, ReplayViewer } from './ReplayBoard';
 
 export function GamePage({ row, onBack, onStories }: { row: ReviewGameRow; onBack: () => void; onStories: (g: ReviewGame) => void }) {
   const { status, reviews } = useConn();
@@ -20,6 +21,9 @@ export function GamePage({ row, onBack, onStories }: { row: ReviewGameRow; onBac
   const g = reviews?.[row.id]?.games[0];
   const [openDec, setOpenDec] = useState<number | null>(null);
   const [allTurns, setAllTurns] = useState(false);
+  const [replay, setReplay] = useState<{ step: number; d?: Decision } | null>(null);
+  const play = g?.play;
+  const stepsUpTo = (turn: number) => (play?.steps ?? []).filter((x) => x[0] <= turn).length;
   const decisions = g?.play?.decisions ?? [];
   const moments = [...(g?.moments ?? [])].sort((a, b) => sevRank(a) - sevRank(b) || a.turn - b.turn);
   const opp = row.opponents.map((o) => o.name).join(L(' и ', ' және ', ' and '));
@@ -36,9 +40,16 @@ export function GamePage({ row, onBack, onStories }: { row: ReviewGameRow; onBac
           <h1 className="display">{placeText(row.place)}</h1>
           <PointsHex vp={row.vp} top={row.top} won={row.won} />
           {g && (
-            <button className="btn primary" onClick={() => onStories(g)}>
-              <Icon name="play" size={18} /> {L('Сторис партии', 'Ойын сторисі', 'Game stories')}
-            </button>
+            <div className="rv-hero-btns">
+              <button className="btn primary" onClick={() => onStories(g)}>
+                <Icon name="play" size={18} /> {L('Сторис партии', 'Ойын сторисі', 'Game stories')}
+              </button>
+              {play?.board && (
+                <button className="btn" onClick={() => setReplay({ step: play.steps?.length ?? 0 })}>
+                  <Icon name="map" size={18} /> {L('Поле', 'Алаң', 'Board')}
+                </button>
+              )}
+            </div>
           )}
         </div>
       </header>
@@ -73,7 +84,14 @@ export function GamePage({ row, onBack, onStories }: { row: ReviewGameRow; onBac
         <section className="rv-sec">
           <span className="rv-lbl">{L('Ключевые моменты', 'Негізгі сәттер', 'Key moments')}</span>
           {moments.map((m, k) => (
-            <MomentCard key={k} m={m} decision={m.decision !== undefined ? decisions[m.decision] : undefined} open={openDec === m.decision && m.decision !== undefined} onToggle={() => setOpenDec(openDec === m.decision ? null : (m.decision ?? null))} />
+            <MomentCard
+              key={k}
+              m={m}
+              decision={m.decision !== undefined ? decisions[m.decision] : undefined}
+              open={openDec === m.decision && m.decision !== undefined}
+              onToggle={() => setOpenDec(openDec === m.decision ? null : (m.decision ?? null))}
+              board={play?.board && m.decision !== undefined ? <MomentBoard play={play} d={decisions[m.decision]} era={row.era} onOpen={(step, d) => setReplay({ step, d })} /> : null}
+            />
           ))}
         </section>
       )}
@@ -89,12 +107,13 @@ export function GamePage({ row, onBack, onStories }: { row: ReviewGameRow; onBac
           <ol className="rv-timeline">
             {g.play.timeline
               .filter((t) => allTurns || t.me)
-              .map((t) => (
-                <TurnRow key={`${t.turn}-${t.who.seat}`} t={t} decisions={(t.decisions ?? []).map((i) => [i, decisions[i]] as const)} openDec={openDec} setOpenDec={setOpenDec} />
+              .map((t, i) => (
+                <TurnRow key={`${t.turn}-${t.who.seat}-${i}`} t={t} decisions={(t.decisions ?? []).map((i) => [i, decisions[i]] as const)} openDec={openDec} setOpenDec={setOpenDec} onBoard={play?.board ? () => setReplay({ step: stepsUpTo(t.turn) }) : undefined} />
               ))}
           </ol>
         </section>
       )}
+      {replay && play && <ReplayViewer play={play} era={row.era} start={replay.step} focusDecision={replay.d} onClose={() => setReplay(null)} />}
     </div>
   );
 }
@@ -102,7 +121,7 @@ export function GamePage({ row, onBack, onStories }: { row: ReviewGameRow; onBac
 const sevRank = (m: Moment) => (m.severity === 'mistake' ? 0 : m.severity === 'missed' ? 1 : 2);
 const sevLabel = (m: Moment) => (m.severity === 'mistake' ? L('Ошибка', 'Қате', 'Mistake') : m.severity === 'missed' ? L('Упущено', 'Жіберілді', 'Missed') : L('Удачно', 'Сәтті', 'Good'));
 
-function MomentCard({ m, decision, open, onToggle }: { m: Moment; decision?: Decision; open: boolean; onToggle: () => void }) {
+function MomentCard({ m, decision, open, onToggle, board }: { m: Moment; decision?: Decision; open: boolean; onToggle: () => void; board?: React.ReactNode }) {
   const t = momentText(m);
   return (
     <article className={`rv-moment ${m.severity}`}>
@@ -118,6 +137,7 @@ function MomentCard({ m, decision, open, onToggle }: { m: Moment; decision?: Dec
       <h3>{t.title}</h3>
       <p>{t.body}</p>
       {t.better && <p className="rv-better">{t.better}</p>}
+      {board}
       {decision && (
         <>
           <button
@@ -172,7 +192,7 @@ function Options({ d }: { d: Decision }) {
   );
 }
 
-function TurnRow({ t, decisions, openDec, setOpenDec }: { t: TimelineTurn; decisions: (readonly [number, Decision])[]; openDec: number | null; setOpenDec: (n: number | null) => void }) {
+function TurnRow({ t, decisions, openDec, setOpenDec, onBoard }: { t: TimelineTurn; decisions: (readonly [number, Decision])[]; openDec: number | null; setOpenDec: (n: number | null) => void; onBoard?: () => void }) {
   const flagged = decisions.find(([, d]) => d.gap >= 6 && !d.doneLater);
   return (
     <li className={`rv-turn ${t.me ? 'me' : ''} ${flagged ? 'flag' : ''}`}>
@@ -186,6 +206,11 @@ function TurnRow({ t, decisions, openDec, setOpenDec }: { t: TimelineTurn; decis
         <span className="rv-turn-vp">
           {t.vp}:{t.lead}
         </span>
+        {onBoard && (
+          <button className="rv-turn-map" onClick={onBoard} aria-label={L('Поле на этот ход', 'Осы жүрістегі алаң', 'Board at this turn')}>
+            <Icon name="map" size={16} />
+          </button>
+        )}
       </div>
       <div className="rv-turn-body">
         {t.total !== undefined && <span className="rv-dice">{t.total}</span>}

@@ -235,6 +235,8 @@ export interface Decision {
   doneLater?: boolean;
   /** Лучший вариант — через обмен с игроком, и я в этот ход предлагал обмены (пытался) — не ошибка. */
   tried?: boolean;
+  /** Сколько шагов повтора (play.steps) уже на поле в момент выбора. */
+  step?: number;
 }
 
 export type MomentSeverity = 'mistake' | 'missed' | 'good';
@@ -422,7 +424,23 @@ export interface PlayAccuracy {
   handExact: boolean;
 }
 
+/** Шаг повтора партии: [ход, место игрока (seat), что, где]. r — дорога, s — поселение, c — город, x — разбойник. */
+export type ReplayStep = [number, number, 'r' | 's' | 'c' | 'x', string];
+
+export interface ReplayBoard {
+  layout: 'standard' | 'extended';
+  hexes: { id: string; q: number; r: number; terrain: string; number?: number }[];
+  harbors: { edge: string; type: 'any' | Res }[];
+  /** Где стоял разбойник до первой семёрки. */
+  robber?: string;
+}
+
 export interface GamePlay {
   timeline: TimelineTurn[];
   decisions: Decision[];
+  /** Доска и шаги построек/разбойника — по ним клиент собирает поле на любой момент партии. */
+  board?: ReplayBoard;
+  steps?: ReplayStep[];
+  /** Игроки по seat (для цветов и подписей на поле). */
+  seats?: PlayerRef[];
 }
