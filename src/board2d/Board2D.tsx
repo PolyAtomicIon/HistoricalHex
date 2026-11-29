@@ -58,6 +58,8 @@ export interface Board2DProps {
   attack?: { hex?: HexId; key: number };
   focus?: { hex?: string; vertex?: string; edge?: string; key: number };
   ghosts?: Ghost[];
+  /** Подписи на поле (разбор): плашка над перекрёстком, ребром или гексом — «ты», «лучше». */
+  pins?: { at: string; text: string; tone: 'me' | 'best' | 'info' }[];
   shake?: number;
   /** Без жестов (например, ТВ). */
   static?: boolean;
@@ -563,6 +565,31 @@ export function Board2D(props: Board2DProps) {
                 );
               })}
           </g>
+
+          {/* Подписи разбора: кольцо на месте и плашка с текстом над ним */}
+          {(props.pins ?? []).map((pin, k) => {
+            const p = geo.vertexPos.get(pin.at) ?? geo.hexPos.get(pin.at) ?? (() => {
+              const l = edgeLine(pin.at, 0.5);
+              return l ? { x: l.x1, y: l.y1 } : undefined;
+            })();
+            if (!p) return null;
+            const w = pin.text.length * S * 0.25 + S * 0.42;
+            const h = S * 0.5;
+            return (
+              <g key={`pin${k}`} transform={`translate(${p.x} ${p.y})`} className={`b2d-pin ${pin.tone}`} aria-hidden>
+                <circle r={S * 0.27} className="pin-ring" />
+                <Up>
+                  <g transform={`translate(0 ${-S * 0.72})`}>
+                    <path d={`M ${-S * 0.09} ${h / 2 - 1} L 0 ${h / 2 + S * 0.12} L ${S * 0.09} ${h / 2 - 1} Z`} className="pin-tail" />
+                    <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} className="pin-bg" />
+                    <text y={S * 0.1} textAnchor="middle" className="pin-tx">
+                      {pin.text}
+                    </text>
+                  </g>
+                </Up>
+              </g>
+            );
+          })}
 
           {/* Место события (куда смотреть) */}
           {focusPos && (

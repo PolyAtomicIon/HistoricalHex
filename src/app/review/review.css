@@ -644,4 +644,21 @@ html[data-theme='light'] .rv-stories, html[data-theme='light'] .rv-hero { --rv-g
 .rv-progress { gap: 10px; padding: 14px 16px; }
 .rv-turn-plan { font-size: 13px; color: var(--ink-2); padding: 4px 8px; border-radius: 8px; background: rgba(var(--fg-rgb), 0.05); }
 .rv-turn-plan.weak { background: rgba(242, 181, 68, 0.14); color: var(--ink); }
-.rv-st-title.sm { font-size: 26px; line-height: 1.12; }
+.rv-st-title.sm { font-size: 22px; line-height: 1.12; }
+
+/* Ключевой момент — инфографика: рука значками, «ты / лучше» строками, выгода плашками */
+.mc { display: flex; flex-direction: column; gap: 8px; width: 100%; text-align: left; }
+.mc-k { font-size: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(246, 243, 236, 0.6); }
+.mc-hand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mc-cards { display: inline-flex; gap: 3px; flex-wrap: wrap; }
+.mc-cards em { font-style: normal; color: rgba(246, 243, 236, 0.7); }
+.mc-rows { display: flex; flex-direction: column; gap: 6px; }
+.mc-row { display: grid; grid-template-columns: 10px 52px 1fr; align-items: center; column-gap: 10px; row-gap: 1px; padding: 8px 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.1); }
+.mc-row i { width: 10px; height: 10px; border-radius: 50%; background: #e0483e; }
+.mc-row.best { background: rgba(255, 154, 31, 0.16); }
+.mc-row.best i { background: #ff9a1f; }
+.mc-row b { font: 800 15px/1.25 var(--f-display); color: #f6f3ec; }
+.mc-row .mc-x { grid-column: 3; font-size: 13px; font-weight: 700; color: rgba(246, 243, 236, 0.7); }
+.mc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mc-chips span { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; background: #f2b544; color: #1b1206; font-size: 13px; font-weight: 800; }
+.mc-note, .mc-late { margin: 0; font-size: 13px; line-height: 1.4; color: rgba(246, 243, 236, 0.8); display: flex; align-items: center; gap: 6px; }

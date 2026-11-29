@@ -6,7 +6,8 @@ import type { CSSProperties, ReactNode } from 'react';
 import { L } from '../../i18n/l';
 import type { Moment, MomentKind, ReviewData, ReviewGame, TipCode, WhyCode } from '../../review/types';
 import { momentText } from './momentText';
-import { StoryBoard } from './ReplayBoard';
+import { MomentStoryBoard } from './ReplayBoard';
+import { MomentCard, hasCard } from './MomentCard';
 import { RACE_COLORS, RaceChart, type RaceLine } from './RaceChart';
 import { haptic, sfx } from '../../fx';
 import { eraCoverMd } from '../era';
@@ -343,7 +344,7 @@ function keyMoments(g: ReviewGame, bad = 3): Moment[] {
   const turns = new Set<number>();
   // одна и та же ошибка дважды («упустил дорогу» на 18-м и 24-м ходу) — показываем первую
   const seen = new Set<string>();
-  const sig = (m: Moment) => ('best' in m && m.best ? `${m.kind}:${m.best.code}:${[...m.best.why].sort((a, b) => b.v - a.v)[0]?.k ?? ''}` : `${m.kind}:${m.turn}`);
+  const sig = (m: Moment) => ('best' in m && m.best ? `${m.kind === 'plan' ? 'option' : m.kind}:${m.best.code}:${[...m.best.why].sort((a, b) => b.v - a.v)[0]?.k ?? ''}` : `${m.kind}:${m.turn}`);
   // из одинаковых ошибок — самая ранняя: с неё всё и началось
   const first = new Map<string, number>();
   for (const m of ms) if (m.severity !== 'good' && !first.has(sig(m))) first.set(sig(m), m.turn);
@@ -358,11 +359,11 @@ function keyMoments(g: ReviewGame, bad = 3): Moment[] {
 
 function momentSlide(g: ReviewGame, m: Moment, tag?: string): Slide {
   const mt = momentText(m);
-  const dec = m.decision !== undefined ? g.play?.decisions[m.decision] : undefined;
+  const card = hasCard(m);
   return {
     key: `moment-${g.id}-${m.kind}-${m.turn}`,
     art: ART(MOMENT_ART[m.kind] ?? 'keep'),
-    ...(dec && g.play?.board ? { board: <StoryBoard play={g.play} d={dec} era={g.era} /> } : {}),
+    ...(g.play?.board ? { board: <MomentStoryBoard play={g.play} m={m} era={g.era} /> } : {}),
     enter: () => (m.severity === 'good' ? (sfx.play('chime'), haptic('success')) : sfx.play('tudum')),
     body: (
       <>
@@ -370,17 +371,13 @@ function momentSlide(g: ReviewGame, m: Moment, tag?: string): Slide {
           {tag ?? (m.severity === 'good' ? L('Сильный ход', 'Күшті жүріс', 'Strong move') : L('Ключевой момент', 'Шешуші сәт', 'Key moment'))} · {m.turn ? L('ход {t}', '{t}-жүріс', 'turn {t}', { t: m.turn }) : L('расстановка', 'орналастыру', 'setup')}
         </span>
         <Words text={mt.title} small />
-        <p className="rv-st-text">{mt.body}</p>
-        {mt.better && <p className="rv-st-better">{mt.better}</p>}
-        {dec && g.play?.board && dec.bestIndex !== dec.chosenIndex && (
-          <p className="rv-st-legend">
-            <span>
-              <i className="me" /> {L('твой ход', 'сенің жүрісің', 'your move')}
-            </span>
-            <span>
-              <i className="best" /> {L('лучше', 'жақсырақ', 'better')}
-            </span>
-          </p>
+        {card ? (
+          <MomentCard m={m} />
+        ) : (
+          <>
+            <p className="rv-st-text">{mt.body}</p>
+            {mt.better && <p className="rv-st-better">{mt.better}</p>}
+          </>
         )}
       </>
     ),

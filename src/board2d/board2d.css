@@ -597,3 +597,17 @@ html.lite .b2d .tile-tint {
 html.lite .b2d .tile-res .tr-disk {
   filter: none;
 }
+
+/* Подписи разбора на поле: «ты» — красный, «лучше» — оранжевый, справка — тёмная */
+.b2d-pin { pointer-events: none; --pin: #e0483e; }
+.b2d-pin.best { --pin: #ff9a1f; }
+.b2d-pin.info { --pin: #1b2230; }
+.b2d-pin .pin-ring { fill: none; stroke: var(--pin); stroke-width: 7; opacity: 0.95; }
+.b2d-pin .pin-bg, .b2d-pin .pin-tail { fill: var(--pin); stroke: rgba(255, 255, 255, 0.9); stroke-width: 3; }
+.b2d-pin .pin-tail { stroke: none; }
+.b2d-pin .pin-tx { fill: #fff; font: 800 32px var(--f-display, system-ui); letter-spacing: 0.01em; }
+.b2d-pin.best .pin-tx { fill: #1b1206; }
+@media (prefers-reduced-motion: no-preference) {
+  .b2d-pin .pin-ring { animation: b2d-pin-pulse 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+}
+@keyframes b2d-pin-pulse { 0%, 100% { transform: scale(1); opacity: 0.95; } 50% { transform: scale(1.18); opacity: 0.55; } }

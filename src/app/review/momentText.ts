@@ -199,7 +199,10 @@ export function momentText(m: Moment): MomentText {
   switch (m.kind) {
     case 'setup':
       return {
-        title: L('Стартовое поселение {n}', '{n}-бастапқы қоныс', 'Starting settlement {n}', { n: m.n }),
+        title:
+          m.severity === 'good' || !m.chosen.spot || !m.best.spot
+            ? L('Стартовый дом {n}: сильное место', '{n}-бастапқы үй: мықты орын', 'Starting house {n}: a strong spot', { n: m.n })
+            : L('Стартовый дом {n}: {a} вместо {b}', '{n}-бастапқы үй: {b} орнына {a}', 'Starting house {n}: {a} instead of {b}', { n: m.n, a: pipsW(m.chosen.spot.pips), b: m.best.spot.pips }),
         body: L('Выбрал: {s}.', 'Таңдадың: {s}.', 'You chose: {s}.', { s: spotLabel(m.chosen.spot) }) + (m.lacks?.length ? ' ' + L('На старте не было: {r}.', 'Бастауда болмады: {r}.', 'Your start lacked: {r}.', { r: m.lacks.map(resName).join(', ') }) : ''),
         better: m.severity === 'good' ? undefined : L('Лучше было: {s}.', 'Жақсырақ еді: {s}.', 'Better: {s}.', { s: spotLabel(m.best.spot) }),
       };
@@ -300,7 +303,10 @@ export function momentText(m: Moment): MomentText {
             ? L('На него не хватало карт даже через обмен.', 'Оған айырбаспен де карта жетпеді.', 'You couldn’t afford it even with trades.')
             : L('Он был слабее лучшего хода.', 'Ол ең жақсы жүрістен әлсіз еді.', 'It was weaker than the best move.');
       return {
-        title: `${turn}: ${L('план слабее лучшего хода', 'жоспар ең жақсы жүрістен әлсіз', 'plan weaker than the best move')}`,
+        title:
+          m.code === 'planBlocked'
+            ? `${turn}: ${L('план уже не работал', 'жоспар енді жүрмейтін еді', 'the plan no longer worked')}`
+            : `${turn}: ${L('{b} сильнее твоего плана', '{b} жоспарыңнан күштірек', '{b} beats your plan', { b: { city: L('город', 'қала', 'a city'), settlement: L('поселение', 'қоныс', 'a settlement'), road: L('дорога', 'жол', 'a road'), dev: L('карта развития', 'даму картасы', 'a dev card') }[m.best.code as 'city'] ?? L('другой ход', 'басқа жүріс', 'another move') })}`,
         body: L('В плане было: {p}. {w}', 'Жоспарда: {p}. {w}', 'Planned: {p}. {w}', { p: planned, w: why }) + (m.repeat > 1 ? ' ' + L('Так {n} подряд.', 'Қатарынан {n}.', '{n} in a row.', { n: turnsW(m.repeat) }) : ''),
         better: L('Лучше было: {b}.', 'Жақсырақ еді: {b}.', 'Better: {b}.', { b: optionLabel(m.best) }),
       };
