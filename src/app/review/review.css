@@ -1,5 +1,10 @@
 /* Разбор партий: вход на главной, хаб, сторис, полный разбор. Токены — из app.css, сторис всегда тёмные (поверх картин эпох). */
 
+/* Победа в разборе всегда золотая: акцент эпохи бывает красным, а красный здесь — недостающие очки */
+:root { --rv-gold: #f2b544; --rv-gold-ink: #1b1306; --rv-gold-text: #f2b544; }
+html[data-theme='light'] { --rv-gold-text: #8a5d00; }
+html[data-theme='light'] .rv-stories, html[data-theme='light'] .rv-hero { --rv-gold-text: #f2b544; }
+
 /* ── вход на главной ── */
 .rv-entry {
   display: grid;
@@ -20,8 +25,8 @@
   border-radius: 14px;
   display: grid;
   place-items: center;
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--rv-gold);
+  color: var(--rv-gold-ink);
 }
 .rv-entry-tx { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .rv-entry-tx b { font-size: 16px; font-weight: 800; }
@@ -35,7 +40,7 @@
   clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
   background: rgba(var(--fg-rgb), 0.16);
 }
-.rv-strip i.w { background: var(--accent); }
+.rv-strip i.w { background: var(--rv-gold); }
 @media (prefers-reduced-motion: no-preference) {
   .rv-strip.pop i { animation: rv-pop 480ms var(--spring) both; }
 }
@@ -49,7 +54,7 @@
   background: rgba(var(--fg-rgb), 0.16);
 }
 .rv-pts i.me { background: var(--ink); }
-.rv-pts.won i.me { background: var(--accent); }
+.rv-pts.won i.me { background: var(--rv-gold); }
 .rv-pts i.gap { background: #d94841; }
 
 .rv-tok {
@@ -82,7 +87,7 @@
   color: #1b1306;
   box-shadow: 0 0 0 2.5px var(--surface);
 }
-.rv-medal.m1 { background: var(--accent); }
+.rv-medal.m1 { background: var(--rv-gold); }
 .rv-medal.m2 { background: #c9d2db; }
 .rv-medal.m3 { background: #d08a52; }
 .rv-medal.m4 { background: #6b7682; color: #fff; }
@@ -130,18 +135,6 @@
 /* прогресс по неделям */
 .rv-progress { border-radius: var(--r-lg); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .rv-progress p { margin: 0; color: var(--ink-2); font-size: 15px; }
-.rv-weeks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; align-items: end; }
-.rv-weeks > div { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.rv-weeks .col { display: flex; flex-wrap: wrap-reverse; justify-content: center; gap: 3px; min-height: 30px; align-content: flex-start; max-width: 44px; }
-.rv-weeks .col i {
-  width: 12px;
-  height: 13.5px;
-  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
-  background: rgba(var(--fg-rgb), 0.18);
-}
-.rv-weeks .col i.w { background: var(--accent); }
-.rv-weeks small { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
-.rv-weeks .now small { color: var(--accent-text); font-weight: 800; }
 
 /* пресеты периода */
 .rv-presets { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
@@ -172,7 +165,7 @@
 .rv-go { border-radius: var(--r-lg); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .rv-go-t { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .rv-go-t b { font: 800 20px var(--f-display); }
-.rv-go-t small { color: var(--accent-text); font-weight: 800; font-size: 15px; }
+.rv-go-t small { color: var(--rv-gold-text); font-weight: 800; font-size: 15px; }
 
 /* партии */
 .rv-games { display: flex; flex-direction: column; gap: 8px; }
@@ -193,12 +186,12 @@
 .rv-game-tx { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .rv-game-tx small { font-size: 13px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rv-game-tx b { font-size: 16px; font-weight: 800; line-height: 1.25; }
-.rv-game.won .rv-game-tx b { color: var(--accent-text); }
+.rv-game.won .rv-game-tx b { color: var(--rv-gold-text); }
 .rv-game .rv-era { width: 60px; height: 60px; }
 .rv-pick { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--ink-3); position: relative; }
-.rv-game.picked .rv-pick { background: var(--accent); border-color: var(--accent); }
-.rv-game.picked .rv-pick::after { content: ''; position: absolute; left: 7px; top: 2px; width: 6px; height: 12px; border: solid var(--accent-ink); border-width: 0 3px 3px 0; transform: rotate(45deg); }
-.rv-game.picked { box-shadow: 0 0 0 2px var(--accent) inset; }
+.rv-game.picked .rv-pick { background: var(--rv-gold); border-color: var(--rv-gold); }
+.rv-game.picked .rv-pick::after { content: ''; position: absolute; left: 7px; top: 2px; width: 6px; height: 12px; border: solid var(--rv-gold-ink); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.rv-game.picked { box-shadow: 0 0 0 2px var(--rv-gold) inset; }
 
 /* ── полный разбор ── */
 .rv-hero {
@@ -218,8 +211,8 @@
 .rv-hero-in h1 { margin: 0; font-size: 28px; line-height: 1.1; text-wrap: balance; }
 .rv-hero-in p { margin: 0; color: rgba(246, 243, 236, 0.78); font-size: 16px; }
 .rv-hero-in .rv-lbl { color: rgba(246, 243, 236, 0.6); }
-.rv-strength { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 18px; background: rgba(var(--accent-rgb), 0.14); color: var(--ink); font-weight: 700; }
-.rv-strength .icon, .rv-strength svg { color: var(--accent-text); flex: none; }
+.rv-strength { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 18px; background: rgba(242, 181, 68, 0.14); color: var(--ink); font-weight: 700; }
+.rv-strength .icon, .rv-strength svg { color: var(--rv-gold-text); flex: none; }
 .rv-card { border-radius: var(--r-lg); padding: 18px; background: var(--glass-strong); display: flex; flex-direction: column; gap: 14px; }
 .rv-card h2 { margin: 0; font-size: 20px; line-height: 1.15; }
 .rv-card p { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.5; }
@@ -237,10 +230,10 @@
   font-size: 16px;
   text-align: left;
 }
-.rv-check i { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--accent); flex: none; position: relative; }
-.rv-check .on i { background: var(--accent); }
-.rv-check .on i::after { content: ''; position: absolute; left: 7px; top: 2px; width: 6px; height: 12px; border: solid var(--accent-ink); border-width: 0 3px 3px 0; transform: rotate(45deg); }
-.rv-ai { border-radius: var(--r-lg); padding: 18px; background: rgba(var(--accent-rgb), 0.1); }
+.rv-check i { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--rv-gold); flex: none; position: relative; }
+.rv-check .on i { background: var(--rv-gold); }
+.rv-check .on i::after { content: ''; position: absolute; left: 7px; top: 2px; width: 6px; height: 12px; border: solid var(--rv-gold-ink); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.rv-ai { border-radius: var(--r-lg); padding: 18px; background: rgba(242, 181, 68, 0.1); }
 .rv-ai p { margin: 0; color: var(--ink-2); }
 .rv-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .rv-geek { border-radius: 18px; background: var(--glass-strong); padding: 14px 16px; }
@@ -362,3 +355,20 @@
 .rv-art-recipe { flex-wrap: nowrap; gap: 4px; }
 .rv-art-recipe img { width: clamp(28px, 9vw, 42px); height: clamp(28px, 9vw, 42px); }
 .rv-art-recipe .rv-piece { width: clamp(38px, 12vw, 54px); height: auto; flex: none; }
+
+/* прогресс по неделям: столбик = партии, золото снизу = победы, сверху — число побед */
+.rv-weeks { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; align-items: end; }
+.rv-wk { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.rv-wk-n { display: flex; flex-direction: column; align-items: center; line-height: 1; gap: 3px; }
+.rv-wk-n b { font: 800 22px var(--f-display); color: var(--ink-3); }
+.rv-wk-n b.has { color: var(--rv-gold-text); }
+.rv-wk-n small { font-size: 12px; font-weight: 700; color: var(--ink-3); }
+.rv-wk-bar { width: 100%; max-width: 44px; height: 110px; display: flex; flex-direction: column; justify-content: flex-end; }
+.rv-wk-bar span { display: flex; flex-direction: column; justify-content: flex-end; border-radius: 10px; background: rgba(var(--fg-rgb), 0.14); overflow: hidden; min-height: 8px; }
+.rv-wk-bar i { display: block; background: var(--rv-gold); }
+.rv-wk > small { font-size: 13px; font-weight: 700; color: var(--ink-2); white-space: nowrap; }
+.rv-wk.now > small { color: var(--rv-gold-text); font-weight: 800; }
+.rv-wk.now .rv-wk-bar span { background: rgba(var(--fg-rgb), 0.24); }
+.rv-progress-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.rv-progress-h b { font: 800 18px var(--f-display); }
+.rv-progress p { font-size: 16px; color: var(--ink); }

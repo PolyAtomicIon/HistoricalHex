@@ -208,41 +208,54 @@ export function ReviewHub({ onClose }: { onClose: () => void }) {
 }
 
 
-/** Прогресс: шесть последних недель, в каждой — гексы партий (золотые — победы). */
+/** Прогресс: недели с первой партии (до шести). Столбик — сколько сыграно, золото — победы, сверху — число побед. */
 function Progress({ rows }: { rows: ReviewGameRow[] }) {
-  const ws = weekStart(Date.now());
-  const weeks = Array.from({ length: 6 }, (_, k) => {
-    const a = ws - (5 - k) * 7 * DAY;
-    const list = rows.filter((r) => r.finishedAt >= a && r.finishedAt < a + 7 * DAY).sort((x, y) => x.finishedAt - y.finishedAt);
-    return { a, list };
-  });
   if (!rows.length) return null;
-  const cur = weeks[5].list;
-  const prev = weeks[4].list;
-  const rate = (l: ReviewGameRow[]) => (l.length ? l.filter((r) => r.won).length / l.length : 0);
-  const trend = cur.length && prev.length ? rate(cur) - rate(prev) : 0;
+  const ws = weekStart(Date.now());
+  const first = weekStart(Math.min(...rows.map((r) => r.finishedAt)));
+  const n = Math.max(1, Math.min(6, Math.round((ws - first) / (7 * DAY)) + 1));
+  const weeks = Array.from({ length: n }, (_, k) => {
+    const a = ws - (n - 1 - k) * 7 * DAY;
+    const list = rows.filter((r) => r.finishedAt >= a && r.finishedAt < a + 7 * DAY);
+    return { a, games: list.length, wins: list.filter((r) => r.won).length };
+  });
+  const max = Math.max(1, ...weeks.map((w) => w.games));
+  const cur = weeks[n - 1];
+  const prev = weeks[n - 2];
+  const rate = (w?: { games: number; wins: number }) => (w && w.games ? w.wins / w.games : 0);
+  const trend = cur.games && prev?.games ? rate(cur) - rate(prev) : 0;
   return (
     <section className="rv-progress glass">
+      <div className="rv-progress-h">
+        <b>{L('Победы по неделям', 'Апталық жеңістер', 'Wins by week')}</b>
+      </div>
       <div className="rv-weeks">
-        {weeks.map((w, k) => (
-          <div key={w.a} className={k === 5 ? 'now' : ''}>
-            <span className="col">
-              {w.list.slice(-12).map((r) => (
-                <i key={r.id} className={r.won ? 'w' : ''} />
-              ))}
-            </span>
-            <small>{k === 5 ? L('сейчас', 'қазір', 'now') : fmtDay(w.a)}</small>
-          </div>
-        ))}
+        {weeks.map((w, k) => {
+          const h = 10 + (100 * w.games) / max;
+          return (
+            <div key={w.a} className={`rv-wk ${k === n - 1 ? 'now' : ''}`}>
+              <span className="rv-wk-n">
+                <b className={w.wins ? 'has' : ''}>{w.wins}</b>
+                <small>{L('из {n}', '{n}-ден', 'of {n}', { n: w.games })}</small>
+              </span>
+              <span className="rv-wk-bar" aria-hidden>
+                <span style={{ height: `${h}%` }}>
+                  <i style={{ height: `${w.games ? (100 * w.wins) / w.games : 0}%` }} />
+                </span>
+              </span>
+              <small>{k === n - 1 ? L('эта неделя', 'осы апта', 'this week') : fmtDay(w.a)}</small>
+            </div>
+          );
+        })}
       </div>
       <p>
-        {!cur.length
+        {!cur.games
           ? L('На этой неделе партий ещё нет.', 'Бұл аптада әлі ойын жоқ.', 'No games this week yet.')
           : trend > 0.05
             ? L('Побеждаешь чаще, чем на прошлой неделе.', 'Өткен аптадан жиі жеңесің.', 'You win more often than last week.')
             : trend < -0.05
               ? L('Побед меньше, чем на прошлой неделе. Разбор подскажет почему.', 'Жеңіс өткен аптадан аз. Талдау себебін айтады.', 'Fewer wins than last week. The review shows why.')
-              : L('Золотые гексы — победы. Цель — больше золота каждую неделю.', 'Алтын гекстер — жеңістер. Мақсат — әр апта алтын көбірек.', 'Golden hexes are wins. Aim for more gold each week.')}
+              : L('Цель — больше золота каждую неделю.', 'Мақсат — әр апта алтын көбірек.', 'Aim for more gold each week.')}
       </p>
     </section>
   );
