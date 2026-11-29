@@ -13,6 +13,7 @@ import type { Client, SavedRoom } from './room';
 import { Room, randomOrg } from './room';
 import { TgBot } from './tgbot';
 import { initReview, reviewData, reviewExport, reviewList } from './review';
+import { snapLine } from '../src/review/moments';
 import { addSubscription, hasPush, initPush, removeSubscriptions, sendPush, vapidPublicKey } from './push';
 import { DEFAULT_NAME, devicesOf, findProfile, renameDefaultProfiles, getProfileById, recentGames, setFriend, ipHash, logEvent, leaderboard, openAccounts, profileByPortal, profileByTg, profileOf, runAiLeague, recordGame, renameProfile, signInPortal, signInTelegram, verifyMiniApp, verifyPortalTicket, verifyWidget, view } from './accounts';
 
@@ -45,17 +46,38 @@ const LOG_DIR = join(DATA_DIR, 'logs');
 mkdirSync(LOG_DIR, { recursive: true });
 initReview(DATA_DIR);
 const loggedSeq = new Map<string, number>();
+const SNAP_AFTER = new Set(['turnStarted', 'discarded', 'devCardBought', 'gameWon']);
+/** Последний seq события в файле лога комнаты (0 — файла нет или он пуст). */
+function lastLoggedSeq(pin: string): number {
+  try {
+    const rows = readFileSync(join(LOG_DIR, `${pin}.jsonl`), 'utf8').trimEnd().split('\n');
+    for (let i = rows.length - 1; i >= 0 && i >= rows.length - 5; i--) {
+      const seq = (JSON.parse(rows[i]) as { seq?: number }).seq;
+      if (typeof seq === 'number') return seq;
+    }
+  } catch {
+    /* файла ещё нет */
+  }
+  return 0;
+}
 function appendLog(room: Room): void {
   const st = room.state;
   if (!st?.log?.length) return;
   const maxSeq = st.log[st.log.length - 1].seq;
-  let last = loggedSeq.get(room.pin) ?? 0;
+  // После перезапуска счётчик пуст: берём последний записанный seq из файла, иначе хвост журнала запишется второй раз
+  let last = loggedSeq.get(room.pin) ?? lastLoggedSeq(room.pin);
   if (maxSeq < last) last = 0; // новая партия в той же комнате — счёт событий начался заново
   const fresh = st.log.filter((e) => e.seq > last);
   if (!fresh.length) return;
   const t = Date.now();
   // Перед началом партии — доска: по ней разбор оценивает стартовые места
-  const lines = fresh.flatMap((e): object[] => (e.type === 'gameStarted' ? [{ t, type: 'board', board: st.board }, { t, ...e }] : [{ t, ...e }]));
+  // (там же цель партии и стартовый гекс разбойника — их нет в событиях)
+  const lines = fresh.flatMap((e): object[] =>
+    e.type === 'gameStarted' ? [{ t, type: 'board', board: st.board, vp: st.settings.vpToWin, robber: st.robberHex }, { t, ...e }] : [{ t, ...e }],
+  );
+  // Снимок рук — после хода, сброса, покупки карты развития и в конце партии: в событиях нет состава сброса и типов карт,
+  // а разбору по ходам нужна точная рука. Только в файл лога на сервере; игрокам и в выгрузку для ИИ не уходит.
+  if (fresh.some((e) => SNAP_AFTER.has(e.type))) lines.push({ t, ...snapLine(st) });
   try {
     appendFileSync(join(LOG_DIR, `${room.pin}.jsonl`), lines.map((e) => JSON.stringify(e)).join('\n') + '\n');
     loggedSeq.set(room.pin, maxSeq);

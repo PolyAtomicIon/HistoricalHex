@@ -78,6 +78,8 @@ export interface ConnState {
   /** Разбор партий: список моих партий, подробный разбор выбранных, готовый файл для ИИ-чата. */
   reviewList?: ReviewGameRow[];
   review?: { ids: string[]; data: ReviewData };
+  /** Разборы по ключу «id,id,…» — период и отдельная партия не затирают друг друга. */
+  reviews?: Record<string, ReviewData>;
   reviewFile?: { name: string; text: string; format: 'md' | 'csv'; key: number };
   /** Друзья со статусом (по запросу 'friends'). */
   friends?: FriendRow[];
@@ -203,8 +205,11 @@ class Connection {
         return this.patch({ friends: m.list });
       case 'reviewList':
         return this.patch({ reviewList: m.games });
-      case 'review':
-        return this.patch({ review: { ids: m.ids, data: m.data } });
+      case 'review': {
+        const key = m.ids.join(',');
+        const prev = Object.entries(this.state.reviews ?? {}).filter(([k]) => k !== key).slice(-5);
+        return this.patch({ review: { ids: m.ids, data: m.data }, reviews: Object.fromEntries([...prev, [key, m.data]]) });
+      }
       case 'reviewExport':
         return this.patch({ reviewFile: { name: m.name, text: m.text, format: m.format, key: Date.now() } });
       case 'invite':

@@ -21,7 +21,7 @@ function loadChecks(): Record<string, boolean> {
   }
 }
 
-export function ReviewPage({ data, ids, period, onBack, onStories, onGame }: { data: ReviewData; ids: string[]; period?: string; onBack: () => void; onStories: () => void; onGame: (g: ReviewGame) => void }) {
+export function ReviewPage({ data, ids, period, onBack, onStories, onGame }: { data: ReviewData; ids: string[]; period?: string; onBack: () => void; onStories: () => void; onGame: (r: ReviewGameRow) => void }) {
   const s = data.summary;
   const all: ReviewGameRow[] = [...data.games, ...data.short].sort((a, b) => b.finishedAt - a.finishedAt);
   const era = all[0]?.era ?? 'genghis';
@@ -124,11 +124,11 @@ export function ReviewPage({ data, ids, period, onBack, onStories, onGame }: { d
   );
 }
 
-export function GameCard({ row, game, onOpen, picked, onPick }: { row: ReviewGameRow; game?: ReviewGame; onOpen?: (g: ReviewGame) => void; picked?: boolean; onPick?: () => void }) {
+export function GameCard({ row, game, onOpen, picked, onPick }: { row: ReviewGameRow; game?: ReviewGame; onOpen?: (r: ReviewGameRow) => void; picked?: boolean; onPick?: () => void }) {
   const when = fmtWhen(row.finishedAt);
   const line = game ? whyText(game.why[0] ?? (game.won ? 'win' : 'close'), game) : placeText(row.place);
   const second = game?.why[1] && !game.won ? whyText(game.why[1], game) : !game && !row.full ? L('Подробного лога нет, только итог', 'Толық журнал жоқ, тек нәтиже', 'No detailed log, result only') : undefined;
-  const click = onPick ?? (game && onOpen ? () => onOpen(game) : undefined);
+  const click = onPick ?? (onOpen ? () => onOpen(row) : undefined);
   return (
     <button className={`rv-game ${row.won ? 'won' : ''} ${picked ? 'picked' : ''}`} onClick={click} disabled={!click} aria-pressed={onPick ? !!picked : undefined}>
       <EraPic era={row.era} place={row.place} />

@@ -8,6 +8,7 @@ import type { ReviewGame, ReviewGameRow } from '../../review/types';
 import { haptic, sfx } from '../../fx';
 import { Icon } from '../icons';
 import { AskAi, GameCard, ReviewPage } from './ReviewPage';
+import { GamePage } from './GamePage';
 import { Stories } from './Stories';
 import { fmtDay, gamesWord, winsWord } from './text';
 
@@ -27,14 +28,22 @@ const dateInput = (t: number) => {
 };
 
 export function ReviewHub({ onClose }: { onClose: () => void }) {
-  const { status, reviewList, review } = useConn();
+  const { status, reviewList, reviews } = useConn();
   const [preset, setPreset] = useState<Preset>('week');
   const now = Date.now();
   const [from, setFrom] = useState(dateInput(now - 13 * DAY));
   const [to, setTo] = useState(dateInput(now));
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [view, setView] = useState<'hub' | 'stories' | 'page'>('hub');
+  const [view, setView] = useState<'hub' | 'stories' | 'page' | 'game'>('hub');
   const [single, setSingle] = useState<ReviewGame | undefined>();
+  /** Открытая партия (разбор по ходам) и откуда в неё пришли. */
+  const [gameRow, setGameRow] = useState<ReviewGameRow | undefined>();
+  const [gameFrom, setGameFrom] = useState<'hub' | 'page'>('hub');
+  const openGame = (r: ReviewGameRow, from: 'hub' | 'page') => {
+    setGameRow(r);
+    setGameFrom(from);
+    setView('game');
+  };
 
   useEffect(() => {
     if (status === 'online') conn.send({ t: 'reviewList' });
@@ -59,7 +68,7 @@ export function ReviewHub({ onClose }: { onClose: () => void }) {
     const t = setTimeout(() => conn.send({ t: 'review', ids }), 150);
     return () => clearTimeout(t);
   }, [key, status]); // eslint-disable-line react-hooks/exhaustive-deps
-  const data = review && review.ids.join(',') === key ? review.data : undefined;
+  const data = reviews?.[key];
   const byId = new Map((data?.games ?? []).map((g) => [g.id, g]));
 
   const periodLabel =
@@ -73,19 +82,32 @@ export function ReviewHub({ onClose }: { onClose: () => void }) {
             ? `${fmtDay(range[0])} – ${fmtDay(range[1])}`
             : L('Выбранные партии', 'Таңдалған ойындар', 'Picked games');
 
-  if (view === 'stories' && data)
+  if (view === 'game' && gameRow)
+    return (
+      <div className="rv-layer">
+        <GamePage
+          row={gameRow}
+          onBack={() => setView(gameFrom)}
+          onStories={(g) => {
+            setSingle(g);
+            setView('stories');
+          }}
+        />
+      </div>
+    );
+  if (view === 'stories' && (data || single))
     return (
       <Stories
-        data={data}
+        data={single && reviews?.[single.id] ? reviews[single.id] : data!}
         single={single}
         period={single ? undefined : periodLabel}
         onClose={() => {
+          setView(single && gameRow ? 'game' : 'hub');
           setSingle(undefined);
-          setView('hub');
         }}
         onPage={() => {
+          setView(single && gameRow ? 'game' : 'page');
           setSingle(undefined);
-          setView('page');
         }}
       />
     );
@@ -98,10 +120,7 @@ export function ReviewHub({ onClose }: { onClose: () => void }) {
           period={periodLabel}
           onBack={() => setView('hub')}
           onStories={() => setView('stories')}
-          onGame={(g) => {
-            setSingle(g);
-            setView('stories');
-          }}
+          onGame={(r) => openGame(r, 'page')}
         />
       </div>
     );
@@ -196,10 +215,7 @@ export function ReviewHub({ onClose }: { onClose: () => void }) {
                         })
                     : undefined
                 }
-                onOpen={(g) => {
-                  setSingle(g);
-                  setView('stories');
-                }}
+                onOpen={(r) => openGame(r, 'hub')}
               />
             ))}
           </div>

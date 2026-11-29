@@ -4,7 +4,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Board } from '../src/engine/board/generate';
 import { LORE_PACKS } from '../src/lore';
-import { analyzeGame, buildReview, rowOf, segmentFor, type LogLine } from '../src/review/analyze';
+import { analyzeGame, buildReview, dedupeLog, rowOf, segmentFor, type AnalyzeOptions, type LogLine } from '../src/review/analyze';
 import { exportCsv, exportMd, type ExportGame, type ExportLang } from '../src/review/export';
 import type { ReviewData, ReviewGame, ReviewGameRow } from '../src/review/types';
 import { historyOf, type FinishedGame } from './accounts';
@@ -25,37 +25,44 @@ function readLog(pin: string): LogLine[] | null {
   const mtime = statSync(f).mtimeMs;
   const hit = cache.get(pin);
   if (hit && hit.mtime === mtime) return hit.lines;
-  const lines: LogLine[] = [];
+  const raw: LogLine[] = [];
   for (const l of readFileSync(f, 'utf8').split('\n')) {
     if (!l) continue;
     try {
-      lines.push(JSON.parse(l));
+      raw.push(JSON.parse(l));
     } catch {
       /* битая строка — пропускаем */
     }
   }
+  // После перезапуска сервера хвост журнала мог записаться дважды — повторы убираем
+  const lines = dedupeLog(raw);
   if (cache.size > 200) cache.clear();
   cache.set(pin, { mtime, lines });
   return lines;
 }
 
 /** Доска старых партий (до строки 'board' в логе): из сохранённой комнаты, если это её последняя партия. */
-function roomBoard(pin: string, lines: LogLine[], seg: LogLine[]): Board | undefined {
+function roomBoard(pin: string, lines: LogLine[], seg: LogLine[]): { board?: Board; vpToWin?: number } {
   const lastStart = [...lines].reverse().find((e) => e.type === 'gameStarted');
-  if (lastStart !== seg[0]) return undefined;
+  if (lastStart !== seg[0]) return {};
   try {
-    const room = JSON.parse(readFileSync(join(dataDir, `${pin}.json`), 'utf8')) as { state?: { board?: Board } };
-    return room.state?.board;
+    const room = JSON.parse(readFileSync(join(dataDir, `${pin}.json`), 'utf8')) as { state?: { board?: Board; settings?: { vpToWin?: number } } };
+    return { board: room.state?.board, vpToWin: room.state?.settings?.vpToWin };
   } catch {
-    return undefined;
+    return {};
   }
 }
+
+/** Лента ходов и варианты (ReviewGame.play) отдаются, только когда разбирают не больше стольких партий сразу. */
+export const DETAIL_GAMES = 3;
 
 interface Loaded {
   row: ReviewGameRow;
   g: FinishedGame;
   seg?: LogLine[];
   board?: Board;
+  /** Цель партии и стартовый гекс разбойника, если записаны (строка 'board' лога или файл комнаты). */
+  opts?: AnalyzeOptions;
 }
 
 function load(g: FinishedGame, me: Set<string>): Loaded | null {
@@ -65,7 +72,8 @@ function load(g: FinishedGame, me: Set<string>): Loaded | null {
   const row = rowOf(g, me, full);
   if (!row) return null;
   if (!full || !part || !lines) return { row, g };
-  return { row, g, seg: part.seg, board: part.board ?? roomBoard(pinOf(g.id), lines, part.seg) };
+  const room = part.board ? {} : roomBoard(pinOf(g.id), lines, part.seg);
+  return { row, g, seg: part.seg, board: part.board ?? room.board, opts: { vpToWin: part.vpToWin ?? room.vpToWin, robber: part.robber } };
 }
 
 /** Список партий для хаба и выбора (свежие первыми). */
@@ -92,7 +100,7 @@ export function reviewData(pid: string, ids: string[]): ReviewData {
   const games: ReviewGame[] = [];
   const short: ReviewGameRow[] = [];
   for (const x of loaded) {
-    if (x.seg) games.push(analyzeGame(x.row, x.g, x.seg, me, x.board));
+    if (x.seg) games.push(analyzeGame(x.row, x.g, x.seg, me, x.board, { ...x.opts, detail: loaded.length <= DETAIL_GAMES }));
     else short.push(x.row);
   }
   return buildReview(games, short);
@@ -108,7 +116,7 @@ export function reviewExport(pid: string, ids: string[], format: 'md' | 'csv', l
   const items: ExportGame[] = loaded
     .filter((x) => x.seg)
     .sort((a, b) => a.g.finishedAt - b.g.finishedAt)
-    .map((x) => ({ game: analyzeGame(x.row, x.g, x.seg!, me, x.board), finished: x.g, seg: x.seg!, me }));
+    .map((x) => ({ game: analyzeGame(x.row, x.g, x.seg!, me, x.board, x.opts), finished: x.g, seg: x.seg!, me }));
   const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Almaty' }).format(new Date());
   const name = `historicalhex-${items.length === 1 ? 'game' : `${items.length}-games`}-${day}.${format}`;
   return { name, text: format === 'md' ? exportMd(items, lang, eraName) : exportCsv(items, lang) };

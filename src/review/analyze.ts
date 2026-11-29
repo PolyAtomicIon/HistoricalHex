@@ -3,6 +3,7 @@
 import type { Board } from '../engine/board/generate';
 import { topologyFor } from '../engine/board/geometry';
 import { TERRAIN_RESOURCE } from '../engine/types';
+import { analyzeMoments, type MomentsOptions } from './moments';
 import type { ReviewData, ReviewGame, ReviewGameRow, ReviewSummary, StrengthCode, TipCode, WhyCode } from './types';
 
 /** Строка лога: событие движка + время записи. */
@@ -38,7 +39,7 @@ export function rowOf(g: FinishedLike, me: Set<string>, full: boolean): ReviewGa
 }
 
 /** Кусок лога одной партии: от её gameStarted до gameWon (партий в комнате может быть несколько). */
-export function segmentFor(lines: LogLine[], g: FinishedLike, me: Set<string>): { seg: LogLine[]; board?: Board } | null {
+export function segmentFor(lines: LogLine[], g: FinishedLike, me: Set<string>): { seg: LogLine[]; board?: Board; vpToWin?: number; robber?: string } | null {
   let start = -1;
   for (let i = 0; i < lines.length; i++) {
     const e = lines[i];
@@ -60,15 +61,67 @@ export function segmentFor(lines: LogLine[], g: FinishedLike, me: Set<string>): 
   }
   // Доска пишется строкой 'board' прямо перед gameStarted
   let board: Board | undefined;
-  for (let i = start - 1; i >= 0 && i >= start - 3; i--) if (lines[i].type === 'board') board = lines[i].board as Board;
-  return { seg: lines.slice(start, end), board };
+  let vpToWin: number | undefined;
+  let robber: string | undefined;
+  for (let i = start - 1; i >= 0 && i >= start - 3; i--)
+    if (lines[i].type === 'board') {
+      board = lines[i].board as Board;
+      if (typeof lines[i].vp === 'number') vpToWin = lines[i].vp as number;
+      if (typeof lines[i].robber === 'string') robber = lines[i].robber as string;
+    }
+  return { seg: lines.slice(start, end), board, ...(vpToWin ? { vpToWin } : {}), ...(robber ? { robber } : {}) };
+}
+
+/**
+ * Убирает повторы строк лога. После перезапуска сервер мог дописать в файл хвост журнала ещё раз
+ * (те же seq) — без чистки такие события считались бы дважды. Новая партия в той же комнате (seq снова с 1) остаётся.
+ */
+export function dedupeLog(lines: LogLine[]): LogLine[] {
+  const key = (e: LogLine) => [e.type, e.player ?? e.thief ?? e.from ?? '', e.at ?? e.hex ?? e.total ?? e.tradeId ?? '', (e.order as string[] | undefined)?.join() ?? ''].join('|');
+  const out: LogLine[] = [];
+  let seen = new Map<number, string>();
+  let max = 0;
+  let skipped: LogLine[] = [];
+  for (const e of lines) {
+    const seq = e.seq;
+    if (typeof seq !== 'number') {
+      out.push(e);
+      continue;
+    }
+    if (seq <= max) {
+      if (seen.get(seq) === key(e)) {
+        skipped.push(e);
+        continue;
+      }
+      // Другая партия: счёт событий начался заново. Если её gameStarted совпал со старым и был принят за повтор — возвращаем
+      seen = new Map();
+      max = 0;
+      if (skipped[0]?.type === 'gameStarted' && skipped.length < seq + 1) {
+        for (const x of skipped) {
+          out.push(x);
+          seen.set(x.seq as number, key(x));
+          max = Math.max(max, x.seq as number);
+        }
+      }
+    }
+    skipped = [];
+    seen.set(seq, key(e));
+    max = Math.max(max, seq);
+    out.push(e);
+  }
+  return out;
 }
 
 type Counter = Record<string, number>;
 const sum = (c: Counter | undefined) => Object.values(c ?? {}).reduce((a, b) => a + b, 0);
 
+export interface AnalyzeOptions extends MomentsOptions {
+  /** Отдать ленту ходов и варианты в точках выбора (play) — тяжёлая часть, только для подробного разбора немногих партий. */
+  detail?: boolean;
+}
+
 /** Подробный разбор одной партии. board — если известна (для оценки стартовых мест). */
-export function analyzeGame(row: ReviewGameRow, g: FinishedLike, seg: LogLine[], me: Set<string>, board?: Board): ReviewGame {
+export function analyzeGame(row: ReviewGameRow, g: FinishedLike, seg: LogLine[], me: Set<string>, board?: Board, opts: AnalyzeOptions = {}): ReviewGame {
   const mePid = g.players.find((p) => me.has(p.pid))!.pid;
   const order = (seg[0].order as string[]) ?? g.players.map((p) => p.pid);
   const n = Math.max(1, order.length);
@@ -181,6 +234,17 @@ export function analyzeGame(row: ReviewGameRow, g: FinishedLike, seg: LogLine[],
     }
   }
 
+  // Ключевые моменты и лента ходов — нужна доска
+  let extra: Pick<ReviewGame, 'moments' | 'turning' | 'accuracy' | 'play'> = {};
+  if (board) {
+    try {
+      const m = analyzeMoments(seg, board, g, me, { vpToWin: opts.vpToWin, robber: opts.robber });
+      extra = { moments: m.moments, turning: m.turning, accuracy: m.accuracy, ...(opts.detail ? { play: m.play } : {}) };
+    } catch {
+      /* лог не сошёлся с доской — остаёмся со сводкой */
+    }
+  }
+
   const firstCityRound = firstCityTurn !== undefined ? round(firstCityTurn) : undefined;
   const why: WhyCode[] = [];
   if (row.won) why.push(builds.city >= 2 ? 'winCities' : 'win');
@@ -218,6 +282,7 @@ export function analyzeGame(row: ReviewGameRow, g: FinishedLike, seg: LogLine[],
     offline,
     curve,
     why,
+    ...extra,
   };
 }
 

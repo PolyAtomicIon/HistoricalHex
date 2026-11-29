@@ -2,7 +2,7 @@
 // Приватность: без id и IP; я — «Я», боты под своими именами, другие люди — «Игрок 2», «Игрок 3».
 
 import type { FinishedLike, LogLine } from './analyze';
-import type { ReviewGame } from './types';
+import type { DecisionOption, HexInfo, Moment, PlayerRef, ResCount, ReviewGame, SpotInfo } from './types';
 
 export type ExportLang = 'ru' | 'kz' | 'en';
 
@@ -247,6 +247,7 @@ function logRows(x: ExportGame, lang: ExportLang): (string | number)[][] {
       case 'mustDiscard':
       case 'setupResources':
       case 'board':
+      case 'snap': // снимок рук всех игроков — только для серверного разбора, в файл не идёт
         continue;
       case 'gameStarted':
         who = '';
@@ -309,6 +310,71 @@ function logRows(x: ExportGame, lang: ExportLang): (string | number)[][] {
   return rows;
 }
 
+/** Заголовок и пояснение раздела «Ключевые моменты» (вне промпта тренера). */
+const MOMENTS_TX: Record<ExportLang, { head: string; note: string; cols: string[] }> = {
+  ru: {
+    head: 'Ключевые моменты (CSV)',
+    note: 'Автоматический разбор по ходам: mistake — ошибка, missed — упущено, good — удачно. «оценка» — условные очки варианта (10 = одно победное очко, плюс доход в точках, минус риск сброса); «разрыв» — насколько лучший вариант сильнее выбранного. Моя рука восстановлена по логу.',
+    cols: ['партия', 'ход', 'оценка', 'момент', 'детали'],
+  },
+  kz: {
+    head: 'Негізгі сәттер (CSV)',
+    note: 'Жүрістер бойынша автоматты талдау: mistake — қате, missed — жіберіп алынған, good — сәтті. «Баға» — нұсқаның шартты ұпайы (10 = бір жеңіс ұпайы, оған қоса нүктелермен табыс, тастау қаупі шегеріледі); «айырма» — ең жақсы нұсқа таңдалғаннан қаншалықты күшті. Менің қолым журнал бойынша қалпына келтірілген.',
+    cols: ['партия', 'жүріс', 'баға', 'сәт', 'мәлімет'],
+  },
+  en: {
+    head: 'Key moments (CSV)',
+    note: 'Automatic move-by-move review: mistake, missed, good. "score" is the option value in points (10 = one victory point, plus income in pips, minus discard risk); "gap" is how much stronger the best option was than the chosen one. My hand is reconstructed from the log.',
+    cols: ['game', 'turn', 'severity', 'moment', 'details'],
+  },
+};
+
+function momentRows(x: ExportGame, lang: ExportLang): (string | number)[][] {
+  const R = RES[lang];
+  const nm = namer(x, lang);
+  const who = (p: PlayerRef | undefined) => (p ? `${nm(x.finished.players[p.seat]?.pid)}${p.vp !== undefined ? ` ${p.vp}vp` : ''}${p.cards !== undefined ? ` ${p.cards}c` : ''}` : '');
+  const rs = (c: ResCount | undefined) =>
+    Object.entries(c ?? {})
+      .filter(([, v]) => v)
+      .map(([k, v]) => `${v}×${R[k] ?? k}`)
+      .join(' ') || '0';
+  const hex = (h: HexInfo) => (h.res ? `${R[h.res]} ${h.number}` : 'desert');
+  const spot = (s: SpotInfo) => `[${s.hexes.map(hex).join(', ')}${s.harbor ? `; harbor ${s.harbor === 'any' ? '3:1' : R[s.harbor]}` : ''}] ${s.pips} pips`;
+  const opt = (o: DecisionOption) => {
+    let t: string = o.code;
+    if (o.spot) t += ` ${spot(o.spot)}`;
+    if (o.hex) t += ` ${hex(o.hex)}${o.owners?.length ? ` (${o.owners.map(who).join(', ')})` : ''}${o.victim ? ` steal from ${who(o.victim)}` : ''}`;
+    if (o.bank?.length) t += ` via bank ${o.bank.map((b) => `${b.giveCount}×${R[b.give]}→${R[b.receive]}`).join(', ')}`;
+    return `${t} {score ${o.score}: ${o.why.map((w) => `${w.k}${w.v >= 0 ? '+' : ''}${w.v}`).join(' ')}}`;
+  };
+  const det = (m: Moment): string => {
+    switch (m.kind) {
+      case 'setup':
+        return `start settlement ${m.n}: chose ${opt(m.chosen)}; best free ${opt(m.best)}; gap ${m.gap}${m.lacks?.length ? `; no ${m.lacks.map((r) => R[r]).join(', ')} at start` : ''}`;
+      case 'option':
+        return `hand ${rs(m.hand)}${m.handExact ? '' : ' (at least)'}; chose ${opt(m.chosen)}; better ${opt(m.best)}; gap ${m.gap}${m.repeat > 1 ? `; repeated ${m.repeat} turns` : ''}${m.doneTurn ? `; done on turn ${m.doneTurn}` : '; never done'}`;
+      case 'goodOption':
+        return `hand ${rs(m.hand)}; ${opt(m.chosen)}`;
+      case 'robber':
+        return `${m.reason} (${m.by}): chose ${opt(m.chosen)}; best ${opt(m.best)}; gap ${m.gap}${m.leader ? `; leader ${who(m.leader)}` : ''}`;
+      case 'knightHeld':
+        return `${m.reason}: knight in hand, not played on turns ${m.from}-${m.to}${m.hex ? `; robber on my ${hex(m.hex)} (${m.pips} pips)` : ''}${m.playedTurn ? `; played on turn ${m.playedTurn}` : ''}`;
+      case 'discard':
+        return `ended turn with ${m.cards} cards, 7 on turn ${m.sevenTurn}, discarded ${m.lost}${m.could ? `; could ${opt(m.could)}` : ''}`;
+      case 'monopoly':
+        return `${R[m.resource]} ×${m.total}`;
+      case 'fedLeader':
+        return `trade with ${who(m.partner)} (me ${m.myVp}vp): gave ${rs(m.gave)}, got ${rs(m.got)}`;
+      case 'roadSpree':
+        return `${m.roads} paid roads on turns ${m.from}-${m.to}, no settlement, no longest road${m.hadSpot ? '; a settlement spot was already open' : ''}`;
+      case 'award':
+        return `${m.award} ${m.gained ? 'gained' : `lost${m.by ? ` to ${who(m.by)}` : ''}`} (${m.size})`;
+    }
+  };
+  const gid = `${stamp(x.finished.finishedAt, lang)} #${x.finished.id.split('-')[0]}`;
+  return (x.game.moments ?? []).map((m) => [gid, m.turn, m.severity, m.kind, det(m)]);
+}
+
 export function exportCsv(games: ExportGame[], lang: ExportLang): string {
   return [csvRow(TX[lang].csv), ...games.flatMap((g) => logRows(g, lang).map(csvRow))].join('\n') + '\n';
 }
@@ -324,6 +390,9 @@ export function exportMd(games: ExportGame[], lang: ExportLang, eraName: (id: st
       return `| ${stamp(finished.finishedAt, lang)} #${finished.id.split('-')[0]} | ${eraName(g.era)} | ${opp} | ${g.won ? T.win : T.place(g.place)} | ${g.vp} | ${g.top} | ${g.rounds} | ${start} | ${g.prod} / ${g.topProd} | ${g.city} | ${g.sett} | ${g.road} |`;
     }),
   ].join('\n');
+  const M = MOMENTS_TX[lang];
+  const rows = games.flatMap((g) => momentRows(g, lang));
+  const moments = rows.length ? `## ${M.head}\n${M.note}\n\n\`\`\`csv\n${[csvRow(M.cols), ...rows.map(csvRow)].join('\n')}\n\`\`\`\n\n` : '';
   return `# ${T.title(games.length)}
 
 ## ${T.task}
@@ -334,7 +403,7 @@ ${T.games(games.length, games.filter((g) => g.game.won).length)}
 
 ${table}
 
-## ${T.log}
+${moments}## ${T.log}
 \`\`\`csv
 ${exportCsv(games, lang)}\`\`\`
 `;

@@ -4,7 +4,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { L } from '../../i18n/l';
-import type { ReviewData, ReviewGame, TipCode, WhyCode } from '../../review/types';
+import type { Moment, MomentKind, ReviewData, ReviewGame, TipCode, WhyCode } from '../../review/types';
+import { momentText } from './momentText';
 import { haptic, sfx } from '../../fx';
 import { eraCoverMd } from '../era';
 import { Icon } from '../icons';
@@ -25,6 +26,7 @@ const BASE = import.meta.env.BASE_URL;
 const ART = (k: string) => `${BASE}review/st-${k}.webp`;
 const MENTOR = `${BASE}review/mentor.webp`;
 const TIP_ART: Record<TipCode, string> = { start: 'start', city: 'city', roads: 'roads', trade: 'trade', discard: 'discard', robber: 'robber', army: 'army', keep: 'keep' };
+const MOMENT_ART: Partial<Record<MomentKind, string>> = { setup: 'start', option: 'city', goodOption: 'best', robber: 'robber', knightHeld: 'army', discard: 'discard', monopoly: 'trade', fedLeader: 'trade', roadSpree: 'roads', award: 'strength' };
 const WHY_ART: Partial<Record<WhyCode, string>> = { weakStart: 'start', noCity: 'city', lateCity: 'city', roads: 'roads', lowProd: 'trade', robbed: 'robber', discards: 'discard', close: 'keep', offline: 'keep' };
 
 export function Stories({ data, single, period, onClose, onPage }: { data: ReviewData; single?: ReviewGame; period?: string; onClose: () => void; onPage: () => void }) {
@@ -225,7 +227,7 @@ function setSlides(data: ReviewData, period: string | undefined, onPage: () => v
           </div>
           <Words text={whyText(moment.why[0] ?? (moment.won ? 'win' : 'close'), moment)} />
           <PointsHex vp={moment.vp} top={moment.top} won={moment.won} />
-          <p className="rv-st-text">{L('против {o}', '{o} қарсы', 'against {o}', { o: moment.opponents.map((o) => o.name).join(L(' и ', ' және ', ' and ')) })}</p>
+          <p className="rv-st-text">{L('соперники: {o}', 'қарсыластар: {o}', 'opponents: {o}', { o: moment.opponents.map((o) => o.name).join(L(' и ', ' және ', ' and ')) })}</p>
         </>
       ),
     });
@@ -256,7 +258,7 @@ function singleSlides(g: ReviewGame, onPage: () => void, onClose: () => void): S
     body: (
       <>
         {g.won && <Confetti />}
-        <span className="rv-st-lbl">{L('Против {o}', '{o} қарсы', 'Against {o}', { o: opp })}</span>
+        <span className="rv-st-lbl">{L('Соперники: {o}', 'Қарсыластар: {o}', 'Opponents: {o}', { o: opp })}</span>
         <div className="rv-st-medal">
           <EraPic era={g.era} place={g.place} size={96} />
         </div>
@@ -304,6 +306,29 @@ function singleSlides(g: ReviewGame, onPage: () => void, onClose: () => void): S
               </li>
             ))}
           </ul>
+        </>
+      ),
+    });
+  }
+  // Разбор по ходам: главная ошибка и лучший ход — «ход N: было так → лучше так»
+  const ms = g.moments ?? [];
+  const sev = (m: Moment) => (m.severity === 'mistake' ? 0 : m.severity === 'missed' ? 1 : 2);
+  const bad = ms.filter((m) => m.severity !== 'good').sort((a, b) => sev(a) - sev(b) || ('gap' in b ? b.gap : 0) - ('gap' in a ? a.gap : 0))[0];
+  const good = ms.find((m) => m.severity === 'good');
+  for (const m of [bad, good].filter((x): x is Moment => !!x)) {
+    const mt = momentText(m);
+    out.push({
+      key: `moment-${m.kind}-${m.turn}`,
+      art: ART(MOMENT_ART[m.kind] ?? 'keep'),
+      enter: () => (m.severity === 'good' ? (sfx.play('chime'), haptic('success')) : sfx.play('tudum')),
+      body: (
+        <>
+          <span className={`rv-st-lbl ${m.severity === 'good' ? 'gold' : ''}`}>
+            {m.severity === 'good' ? L('Сильный ход', 'Күшті жүріс', 'Strong move') : L('Ключевой момент', 'Шешуші сәт', 'Key moment')} · {m.turn ? L('ход {t}', '{t}-жүріс', 'turn {t}', { t: m.turn }) : L('расстановка', 'орналастыру', 'setup')}
+          </span>
+          <Words text={mt.title} />
+          <p className="rv-st-text">{mt.body}</p>
+          {mt.better && <p className="rv-st-better">{mt.better}</p>}
         </>
       ),
     });
