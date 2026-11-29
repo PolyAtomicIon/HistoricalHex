@@ -51,7 +51,8 @@ const SNAP_AFTER = new Set(['turnStarted', 'discarded', 'devCardBought', 'gameWo
 function lastLoggedSeq(pin: string): number {
   try {
     const rows = readFileSync(join(LOG_DIR, `${pin}.jsonl`), 'utf8').trimEnd().split('\n');
-    for (let i = rows.length - 1; i >= 0 && i >= rows.length - 5; i--) {
+    // Хвост может состоять из строк без seq (снимок рук, планы игроков) — смотрим глубже
+    for (let i = rows.length - 1; i >= 0 && i >= rows.length - 60; i--) {
       const seq = (JSON.parse(rows[i]) as { seq?: number }).seq;
       if (typeof seq === 'number') return seq;
     }
@@ -83,6 +84,19 @@ function appendLog(room: Room): void {
     loggedSeq.set(room.pin, maxSeq);
   } catch (e) {
     console.error('log append failed', room.pin, e);
+  }
+}
+
+/**
+ * План игрока — приватной строкой в лог партии (для разбора). Сначала дописываются накопившиеся события,
+ * чтобы строка плана встала в лог после всего, что уже случилось. Игрокам не рассылается.
+ */
+function appendPlan(room: Room, line: object): void {
+  appendLog(room);
+  try {
+    appendFileSync(join(LOG_DIR, `${room.pin}.jsonl`), JSON.stringify({ t: Date.now(), ...line }) + '\n');
+  } catch (e) {
+    console.error('plan append failed', room.pin, e);
   }
 }
 
@@ -556,6 +570,12 @@ wss.on('connection', (ws: WebSocket, req) => {
       case 'react':
         r.react(me, String(msg.emoji ?? ''), r.isSeated(me) ? undefined : findProfile(me)?.name);
         return;
+      case 'plan': {
+        // План из планировщика хода: только в файл лога (и только когда изменился); никому не уходит, ответа нет
+        const line = r.setPlan(me, msg.steps);
+        if (line) appendPlan(r, line);
+        return;
+      }
       case 'ban':
         if (typeof msg.player !== 'string') throw new Error('Плохой запрос');
         return r.setBan(me, msg.player, !!msg.on);

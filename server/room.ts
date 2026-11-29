@@ -18,7 +18,8 @@ import type { BotMemory } from '../src/bots';
 import { BOT_NAMES, botsToAct, decide } from '../src/bots';
 import { pickPersona } from './personas';
 import type { DiceSource, LiveGame, RoomSettings, RoomStatus, RoomView, Seat, ServerMsg } from '../src/proto';
-import { DEFAULT_SETTINGS, OFFLINE_BOT_LEVEL, PACE_K, REACTIONS } from '../src/proto';
+import { DEFAULT_SETTINGS, OFFLINE_BOT_LEVEL, PACE_K, PLAN_MAX_LINES, REACTIONS, sanitizePlan } from '../src/proto';
+import type { PlanStep } from '../src/app/planner';
 import { RandomOrgDice } from '../src/net/randomOrg';
 
 /** Реакции: игроку — не чаще раза в 0,7 с, зрителю — раз в 4 с (зрителей может быть много). */
@@ -130,6 +131,8 @@ export class Room {
   private queue: Promise<unknown> = Promise.resolve();
   /** Когда кто последний раз реагировал (троттлинг). */
   private lastReact = new Map<PlayerId, number>();
+  /** Последний записанный в лог план каждого игрока и сколько строк плана уже записано за партию (в лог идут только изменения). */
+  private plans = new Map<PlayerId, { json: string; lines: number }>();
   private disposed = false;
 
   constructor(
@@ -388,6 +391,7 @@ export class Room {
       { vpToWin: this.settings.vpToWin, balancedDice: this.settings.dice === 'balanced' },
     );
     this.status = 'playing';
+    this.plans.clear();
     this.commit(state, [{ type: 'gameStarted', order: state.order }]);
   }
 
@@ -501,6 +505,26 @@ export class Room {
       : { t: 'react', from: me, emoji, at, watcher: true, name: (watcherName || 'Зритель').slice(0, 24) };
     for (const c of this.clients) c.send(msg);
     return true;
+  }
+
+  /**
+   * План хода игрока (планировщик на телефоне) — для разбора партии. Возвращает строку для лога партии,
+   * если план изменился; null — писать нечего (не изменился, партия не идёт, игрок не за столом, лимит строк).
+   * Приватно: никому не рассылается, в состояние комнаты и в журнал событий не попадает.
+   */
+  setPlan(me: PlayerId, raw: unknown): { type: 'plan'; player: PlayerId; turn: number; steps: PlanStep[] } | null {
+    const steps = sanitizePlan(raw);
+    if (!steps) throw new Error('Плохой план');
+    const st = this.state;
+    const p = st?.players[me];
+    if (this.status !== 'playing' || !st || st.phase === 'finished' || !p || this.kicked.has(me) || (p.bot && !p.away)) return null;
+    const json = JSON.stringify(steps);
+    const prev = this.plans.get(me);
+    if ((prev?.json ?? '[]') === json) return null;
+    const lines = prev?.lines ?? 0;
+    if (lines >= PLAN_MAX_LINES) return null;
+    this.plans.set(me, { json, lines: lines + 1 });
+    return { type: 'plan', player: me, turn: st.turn, steps };
   }
 
   dispose(): void {

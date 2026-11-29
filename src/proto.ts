@@ -2,6 +2,7 @@
 import type { ReviewData, ReviewGameRow } from './review/types';
 
 import type { Action, BotLevel, GameEvent, HostAction, PlayerColor, PlayerId, PrivateView, PublicState } from './engine';
+import type { PlanStep } from './app/planner';
 
 /**
  * randomOrg — настоящий случай с random.org (если сайт недоступен — генератор системы);
@@ -148,6 +149,11 @@ export type ClientMsg =
   | { t: 'friends' }
   | { t: 'friend'; id: string; on: boolean }
   | { t: 'invite'; id: string }
+  /**
+   * Мой план хода из планировщика — шлётся при каждом изменении (с задержкой). Сервер дописывает его приватной строкой
+   * в лог партии для разбора; другим игрокам не уходит, ответа нет. Пустой список — план очищен.
+   */
+  | { t: 'plan'; steps: PlanStep[] }
   | { t: 'ping' };
 
 export interface ProfileView {
@@ -246,3 +252,73 @@ export interface FriendRow {
 }
 
 export const REACTIONS = ['👍', '😂', '😱', '🔥', '😤', '🤝', '👀', '🙏', '💀', '🎉'] as const;
+
+// ───────────────────────── план хода (сообщение 'plan') ─────────────────────────
+
+/** Не больше стольких шагов в плане. */
+export const PLAN_MAX_STEPS = 24;
+/** Длина id шага и id перекрёстка/ребра. */
+export const PLAN_ID_MAX = 16;
+export const PLAN_AT_MAX = 32;
+/** Не больше стольких карт одного ресурса в предложении обмена. */
+export const PLAN_OFFER_MAX = 20;
+/** Сколько строк плана одного игрока сервер запишет в лог за партию. */
+export const PLAN_MAX_LINES = 400;
+
+const PLAN_RES = ['brick', 'wood', 'sheep', 'wheat', 'ore'] as const;
+const PLAN_ID_RE = /^[A-Za-z0-9_-]+$/;
+const PLAN_AT_RE = /^[A-Za-z0-9_~-]+$/;
+
+/**
+ * Проверить и очистить план из сообщения клиента (или строки лога): только известные поля, размеры ограничены.
+ * null — план не годится (не массив, слишком длинный, незнакомый шаг, плохие id или числа).
+ */
+export function sanitizePlan(raw: unknown): PlanStep[] | null {
+  if (!Array.isArray(raw) || raw.length > PLAN_MAX_STEPS) return null;
+  const isRes = (r: unknown): r is (typeof PLAN_RES)[number] => typeof r === 'string' && (PLAN_RES as readonly string[]).includes(r);
+  const idOk = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= PLAN_ID_MAX && PLAN_ID_RE.test(v);
+  const atOk = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= PLAN_AT_MAX && PLAN_AT_RE.test(v);
+  const resMap = (v: unknown) => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    const out = { brick: 0, wood: 0, sheep: 0, wheat: 0, ore: 0 };
+    for (const r of PLAN_RES) {
+      const k = (v as Record<string, unknown>)[r] ?? 0;
+      if (typeof k !== 'number' || !Number.isInteger(k) || k < 0 || k > PLAN_OFFER_MAX) return null;
+      out[r] = k;
+    }
+    return out;
+  };
+  const out: PlanStep[] = [];
+  for (const x of raw as Record<string, unknown>[]) {
+    if (!x || typeof x !== 'object' || !idOk(x.id)) return null;
+    const id = x.id;
+    switch (x.kind) {
+      case 'road':
+        if (!atOk(x.at) || (x.for !== undefined && !idOk(x.for))) return null;
+        out.push({ id, kind: 'road', at: x.at, ...(x.for !== undefined ? { for: x.for } : {}) });
+        break;
+      case 'settlement':
+      case 'city':
+        if (!atOk(x.at)) return null;
+        out.push({ id, kind: x.kind, at: x.at });
+        break;
+      case 'devCard':
+        out.push({ id, kind: 'devCard' });
+        break;
+      case 'bank':
+        if (!isRes(x.give) || !isRes(x.receive) || x.give === x.receive) return null;
+        out.push({ id, kind: 'bank', give: x.give, receive: x.receive });
+        break;
+      case 'offer': {
+        const give = resMap(x.give);
+        const want = resMap(x.want);
+        if (!give || !want) return null;
+        out.push({ id, kind: 'offer', give, want });
+        break;
+      }
+      default:
+        return null;
+    }
+  }
+  return out;
+}

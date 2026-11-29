@@ -208,7 +208,13 @@ export interface DecisionOption {
   /** Обмены с банком/гаванью, без которых на вариант не хватает. */
   bank?: BankStep[];
   /** Недостающее можно выменять у соперника 1:1: у него это точно есть по открытой информации лога. */
-  trade?: { with: PlayerRef; give: ResCount; get: ResCount };
+  trade?: {
+    with: PlayerRef;
+    give: ResCount;
+    get: ResCount;
+    /** Только у живого тренера: партнёр выбран по числу карт на руке — есть ли у него нужное, неизвестно. В разборе по логу поля нет (там «точно есть»). */
+    unsure?: boolean;
+  };
   /** Не тратит ресурсы и не мешает остальным (воин) — в сравнении «выбрал/лучший» не участвует. */
   free?: boolean;
   score: number;
@@ -346,6 +352,25 @@ export type Moment = MomentBase &
         hadSpot: boolean;
       }
     | {
+        /**
+         * Мой план (планировщик хода) против лучшего варианта в начале основной фазы моего хода.
+         * code: planWeak — первый пункт плана заметно слабее лучшего; betterNow — на план не хватает, а сильный вариант был доступен сразу;
+         * planBlocked — первый пункт стал невозможен (место заняли, фигуры/колода кончились); planOk (severity good) — план и был лучшим ходом, и я его сделал.
+         */
+        kind: 'plan';
+        code: PlanAdviceCode;
+        hand: ResCount;
+        handExact: boolean;
+        planned: PlannedUnit;
+        best: DecisionOption;
+        /** planWeak: лучший минус план; betterNow / planBlocked: лучший минус «ничего не делать». */
+        gap: number;
+        /** В этот ход я начал выполнять первый пункт плана. */
+        followed: boolean;
+        /** Сколько моих ходов подряд повторялось то же самое (1 — один раз). */
+        repeat: number;
+      }
+    | {
         /** Награда перешла: gained — ко мне, иначе от меня. */
         kind: 'award';
         award: 'longestRoad' | 'largestArmy';
@@ -401,6 +426,9 @@ export interface TimelineTurn {
   away?: boolean;
   /** Индексы точек выбора этого хода в play.decisions. */
   decisions?: number[];
+  /** Мой план на начало основной фазы этого хода (пункты по порядку, не больше 8) и итог сравнения первого пункта с лучшим вариантом. */
+  plan?: PlanUnitInfo[];
+  planCode?: PlanAdviceCode;
 }
 
 export type TurningPoint =
@@ -443,4 +471,83 @@ export interface GamePlay {
   steps?: ReplayStep[];
   /** Игроки по seat (для цветов и подписей на поле). */
   seats?: PlayerRef[];
+}
+
+// ───────────────────────── план хода и живой тренер ─────────────────────────
+
+export type PlanUnitCode = 'city' | 'settlement' | 'road' | 'dev' | 'bank' | 'offer';
+export type PlanStatus = 'ready' | 'short' | 'broken';
+/** Почему пункт плана невозможен (те же проверки, что в планировщике). */
+export type PlanReason =
+  | 'roadTaken' // на ребре уже есть дорога
+  | 'roadNoLink' // нет связи с моими дорогами
+  | 'noRoads' // фигуры дорог кончились
+  | 'spotTaken' // на перекрёстке чужая постройка
+  | 'spotIllegal' // правило расстояния или нет моей дороги
+  | 'noSettlements'
+  | 'noCityBase' // здесь нет моего поселения
+  | 'noCities'
+  | 'deckEmpty';
+
+/** Пункт плана: главный шаг вместе с дорогами к нему (как planUnits в планировщике). */
+export interface PlanUnitInfo {
+  code: PlanUnitCode;
+  /** id перекрёстка или ребра главного шага (нет у карты развития и обменов). */
+  target?: string;
+  /** Сколько шагов в пункте (дороги к поселению + оно само). */
+  n: number;
+  status: PlanStatus;
+  /** Чего не хватает (short). */
+  missing?: ResCount;
+  reason?: PlanReason;
+}
+
+export type PlanAdviceCode = 'planOk' | 'betterNow' | 'planWeak' | 'planBlocked';
+
+/** Первый «строительный» пункт плана (обмены перед ним пропускаются) и его оценка. */
+export interface PlannedUnit extends PlanUnitInfo {
+  /** Номер пункта в плане (с нуля). */
+  index: number;
+  /** К поселению ведут дороги: первым шагом будет эта дорога — оценивается она. */
+  first?: { code: 'road'; target: string };
+  /** Оценка первого шага по тем же правилам, что у вариантов тренера. Нет — сейчас на него не хватает (даже через банк). */
+  option?: DecisionOption;
+  /** Дороги и поселение пункта целиком по карману прямо сейчас — связка «дорога + поселение», с лучшим не сравнивается. */
+  combo?: boolean;
+}
+
+/** Что в живой оценке неточно. */
+export type CoachUncertainty =
+  | 'notMyTurn' // ходит другой: поле и моя рука ещё изменятся до моего хода
+  | 'beforeMain' // мой ход, но основная фаза ещё не началась (бросок, сброс, разбойник)
+  | 'partnerHand'; // вариант через обмен с игроком: у партнёра хватает числа карт, но состав его руки неизвестен
+
+/** Варианты моего хода в текущем состоянии партии (та же оценка, что в разборе). */
+export interface CoachResult {
+  /** По убыванию оценки; пусто — партия не идёт (расстановка, конец) или меня нет за столом. */
+  options: DecisionOption[];
+  /** Лучший вариант, не считая бесплатных (воин); -1 — вариантов нет. */
+  bestIndex: number;
+  /** Индекс варианта «копить» (end). */
+  endIndex: number;
+  hand: ResCount;
+  cards: number;
+  myTurn: boolean;
+  /** Сейчас моя основная фаза — варианты можно выполнять. */
+  canAct: boolean;
+  uncertain: CoachUncertainty[];
+}
+
+export interface PlanAdvice {
+  code: PlanAdviceCode;
+  /** Есть у всего, кроме planOk: missed — разрыв от 6, mistake — от 10. */
+  severity?: 'missed' | 'mistake';
+  planned: PlannedUnit;
+  best: DecisionOption;
+  /** planWeak / planOk с оценённым планом: лучший минус план; betterNow / planBlocked: лучший минус «ничего не делать». */
+  gap: number;
+  /** Все пункты плана по порядку. */
+  units: PlanUnitInfo[];
+  /** Только вживую. */
+  uncertain?: CoachUncertainty[];
 }

@@ -10,39 +10,18 @@
 // Без файлов и сети — для сервера и тестов.
 
 import type { Board } from '../engine/board/generate';
-import { topologyFor } from '../engine/board/geometry';
-import { COSTS, DISCARD_LIMIT, LARGEST_ARMY_MIN, LAYOUTS, LONGEST_ROAD_MIN, PIECES } from '../engine/constants';
-import { legalCityVertices, legalRoadEdges, legalSettlementVertices, satisfiesDistance, tradeRatios, type BoardView } from '../engine/rules/placement';
-import { longestRoadLength, publicVictoryPoints } from '../engine/rules/scoring';
-import { RESOURCES, TERRAIN_RESOURCE, emptyResources, type HarborType, type Resource, type ResourceMap } from '../engine/types';
+import { COSTS, DISCARD_LIMIT, LAYOUTS, PIECES } from '../engine/constants';
+import { legalSettlementVertices, tradeRatios } from '../engine/rules/placement';
+import { RESOURCES, emptyResources, type Resource, type ResourceMap } from '../engine/types';
+import type { PlanStep } from '../app/planner';
+import { sanitizePlan } from '../proto';
 import type { FinishedLike, LogLine } from './analyze';
-import type {
-  BankStep,
-  Decision,
-  DecisionOption,
-  GamePlay,
-  HexInfo,
-  Moment,
-  PlayAccuracy,
-  PlayerRef,
-  ReplayStep,
-  ResCount,
-  SpotInfo,
-  TimelineAct,
-  TimelineTurn,
-  TurningPoint,
-  WhyPart,
-} from './types';
+import { advisePlan, planUnitsInfo, type PlanWorld } from './coach';
+import { CARD, GAP_MISSED, GAP_MISTAKE, compact, makeScorer, r1, total, type Built, type MainChoice } from './score';
+import type { Decision, DecisionOption, GamePlay, HexInfo, Moment, PlanAdvice, PlayAccuracy, PlayerRef, ReplayStep, ResCount, TimelineAct, TimelineTurn, TurningPoint, WhyPart } from './types';
 
-const PIPS: Record<number, number> = { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1 };
-
-/** Цена одной карты в очках оценки (поселение = 4 карты ≈ 10 за очко + доход). */
-const CARD = 3;
-/** Одно победное очко в очках оценки. */
-const VP = 10;
-/** Разрыв с лучшим вариантом, с которого момент попадает в разбор. */
-export const GAP_MISSED = 6;
-export const GAP_MISTAKE = 10;
+// Ядро оценки вариантов — общее с живым тренером (coach.ts); здесь — прежние имена для тех, кто импортирует их отсюда.
+export { GAP_MISSED, GAP_MISTAKE, affordPlan, tradeGive } from './score';
 
 export interface MomentsOptions {
   /** Цель партии (по умолчанию — из лога или 10). */
@@ -135,99 +114,27 @@ class Hand {
   }
 }
 
-const r1 = (x: number) => Math.round(x * 10) / 10;
-const compact = (m: Partial<ResourceMap>): ResCount => {
-  const out: ResCount = {};
-  for (const r of RESOURCES) if (m[r]) out[r] = m[r];
-  return out;
-};
-const missing = (hand: ResourceMap, cost: ResourceMap) => RESOURCES.reduce((a, r) => a + Math.max(0, cost[r] - hand[r]), 0);
-
-/** Хватает ли на покупку — сразу или через обмены с банком/гаванью. null — не хватает. */
-export function affordPlan(hand: ResourceMap, cost: ResourceMap, ratios: Record<Resource, number>): BankStep[] | null {
-  const need: Resource[] = [];
-  for (const r of RESOURCES) for (let i = hand[r]; i < cost[r]; i++) need.push(r);
-  if (!need.length) return [];
-  const spare = {} as Record<Resource, number>;
-  for (const r of RESOURCES) spare[r] = Math.max(0, hand[r] - cost[r]);
-  const steps: BankStep[] = [];
-  for (const want of need) {
-    // Отдаём то, чего больше всего в пересчёте на курс
-    const give = RESOURCES.filter((r) => spare[r] >= ratios[r]).sort((a, b) => ratios[a] - ratios[b] || spare[b] - spare[a])[0];
-    if (!give) return null;
-    spare[give] -= ratios[give];
-    const same = steps.find((s) => s.give === give && s.receive === want);
-    if (same) same.giveCount += ratios[give];
-    else steps.push({ give, giveCount: ratios[give], receive: want });
-  }
-  return steps;
-}
-
-/** Обмен с игроком 1:1: чего не хватает (до 2 карт) и что отдать из лишнего. null — не выходит. */
-export function tradeGive(hand: ResourceMap, cost: ResourceMap): { give: Partial<ResourceMap>; get: Partial<ResourceMap>; n: number } | null {
-  const get: Partial<ResourceMap> = {};
-  let n = 0;
-  for (const r of RESOURCES) {
-    const d = Math.max(0, cost[r] - hand[r]);
-    if (d) {
-      get[r] = d;
-      n += d;
-    }
-  }
-  if (!n || n > 2) return null;
-  const spare = RESOURCES.map((r) => [r, Math.max(0, hand[r] - cost[r])] as const)
-    .filter(([, k]) => k > 0)
-    .sort((a, b) => b[1] - a[1]);
-  const give: Partial<ResourceMap> = {};
-  let left = n;
-  for (const [r, k] of spare) {
-    const take = Math.min(k, left);
-    if (take) give[r] = take;
-    left -= take;
-    if (!left) break;
-  }
-  return left ? null : { give, get, n };
-}
-
-type Built = { owner: string; kind: 'settlement' | 'city' };
-
-export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, meSet: Set<string>, opts: MomentsOptions = {}): MomentsResult {
+export function analyzeMoments(segAll: LogLine[], board: Board, g: FinishedLike, meSet: Set<string>, opts: MomentsOptions = {}): MomentsResult {
   const mePid = g.players.find((p) => meSet.has(p.pid))!.pid;
+  // Строки 'plan' (мой план из планировщика; чужие не читаем) — в сторону: события партии идут без них,
+  // а план «действует» с того события, перед которым записан.
+  const seg: LogLine[] = [];
+  const planAt: { i: number; steps: PlanStep[] }[] = [];
+  for (const e of segAll) {
+    if (e.type !== 'plan') seg.push(e);
+    else if (e.player === mePid) planAt.push({ i: seg.length, steps: sanitizePlan(e.steps) ?? [] });
+  }
   const order = ((seg[0]?.order as string[] | undefined) ?? g.players.map((p) => p.pid)).slice();
   const n = Math.max(1, order.length);
-  const topo = topologyFor(board.layout);
-  const hexById = new Map(board.hexes.map((h) => [h.id, h]));
   const won = seg.find((e) => e.type === 'gameWon');
   const wonPts = Number(won?.points) || 10;
   const T = opts.vpToWin ?? (wonPts < 10 ? wonPts : 10);
   const t0 = seg[0]?.t ?? 0;
   const sec = (t: number) => Math.max(0, Math.round((t - t0) / 1000));
   const round = (t: number) => Math.floor((t + n - 1) / n);
-
-  // ── доска ──
-  const hexInfo = (id: string): HexInfo => {
-    const h = hexById.get(id);
-    const res = h && h.terrain !== 'desert' ? TERRAIN_RESOURCE[h.terrain] : undefined;
-    return { id, ...(res ? { res } : {}), ...(h?.number ? { number: h.number } : {}), pips: PIPS[h?.number ?? 0] ?? 0 };
-  };
-  const harborAt = new Map<string, HarborType>();
-  for (const h of board.harbors ?? []) for (const v of topo.edges.get(h.edge)?.vertices ?? []) harborAt.set(v, h.type);
-  const spotCache = new Map<string, SpotInfo>();
-  const spotInfo = (v: string): SpotInfo => {
-    let s = spotCache.get(v);
-    if (!s) {
-      const hexes = (topo.vertices.get(v)?.hexes ?? []).map(hexInfo);
-      const harbor = harborAt.get(v);
-      s = { id: v, pips: hexes.reduce((a, h) => a + h.pips, 0), hexes, ...(harbor ? { harbor } : {}) };
-      spotCache.set(v, s);
-    }
-    return s;
-  };
-
   // ── состояние ──
   const buildings: Record<string, Built> = {};
   const roads: Record<string, string> = {};
-  const view = { board, buildings, roads } as unknown as BoardView;
   let robber: string | undefined = opts.robber ?? (board.hexes.filter((h) => h.terrain === 'desert').length === 1 ? board.hexes.find((h) => h.terrain === 'desert')!.id : undefined);
   const hands: Record<string, Hand> = {};
   for (const p of new Set([...order, ...g.players.map((x) => x.pid)])) hands[p] = new Hand();
@@ -241,9 +148,6 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
   let away = false;
   let handEverInexact = false;
 
-  const vpOf = (p: string) => publicVictoryPoints({ buildings, longestRoad: lr, largestArmy: la } as never, p);
-  const opps = order.filter((p) => p !== mePid);
-  const topOpp = (): string => opps.reduce((a, b) => (vpOf(b) > vpOf(a) ? b : a), opps[0]);
   const ref = (pid: string, live = false): PlayerRef => {
     const seat = g.players.findIndex((p) => p.pid === pid);
     const p = g.players[seat];
@@ -255,27 +159,25 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
       ...(live ? { vp: vpOf(pid), cards: hand(pid).total } : {}),
     };
   };
-  const stage = () => {
-    const top = Math.max(...order.map(vpOf));
-    return Math.min(1, Math.max(0.25, (T - top) / Math.max(1, T - 2)));
-  };
-  const pieces = (p: string) => {
-    let sett = 0;
-    let city = 0;
-    for (const b of Object.values(buildings)) if (b.owner === p) b.kind === 'city' ? city++ : sett++;
-    return { sett, city, road: Object.values(roads).filter((o) => o === p).length };
-  };
-  const myHarbors = () => {
-    const set = new Set<HarborType>();
-    for (const [v, b] of Object.entries(buildings)) if (b.owner === mePid && harborAt.has(v)) set.add(harborAt.get(v)!);
-    return set;
-  };
-  const risk = (cards: number): WhyPart | null => {
-    if (cards <= DISCARD_LIMIT) return null;
-    const p7 = 1 - Math.pow(5 / 6, n);
-    return { k: 'risk', v: -r1(p7 * Math.floor(cards / 2) * CARD), n: cards };
-  };
-  const total = (why: WhyPart[]) => r1(why.reduce((a, w) => a + w.v, 0));
+  // Ядро оценки (общее с живым тренером): поле и награды читает из этого состояния по ходу лога
+  const sc = makeScorer({
+    board,
+    buildings,
+    roads,
+    me: mePid,
+    order,
+    vpToWin: T,
+    longestRoad: () => lr,
+    largestArmy: () => la,
+    knights: (p) => knights[p] ?? 0,
+    robber: () => robber,
+    hand: () => my,
+    devLeft: () => devBought < deckSize,
+    // Партнёр по обмену — только тот, у кого недостающее точно есть по открытой информации лога
+    canGive: (p, get) => RESOURCES.every((r) => hand(p).lo[r] >= (get[r] ?? 0)),
+    ref,
+  });
+  const { topo, hexById, view, hexInfo, spotInfo, vpOf, opps, topOpp, pieces, myPipsOn, knightTakesArmy, mainOptions } = sc;
 
   // ── мои карты развития: нижняя граница «воин точно был на руке» ──
   const myBuys: number[] = [];
@@ -300,197 +202,6 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
   const vpSeries: { turn: number; vp: Record<string, number> }[] = [];
   const myActs: { turn: number; code: string }[] = [];
 
-  // ── оценка вариантов основной фазы ──
-  interface MainCtx {
-    H: ResourceMap;
-    cards: number;
-    ratios: Record<Resource, number>;
-    spots: string[];
-    cityOK: boolean;
-    settOK: boolean;
-    pc: { sett: number; city: number; road: number };
-    st: number;
-    myVp: number;
-    curLen: number;
-    holderLen: number;
-    oppMaxLen: number;
-  }
-  const mainCtx = (): MainCtx => {
-    const pc = pieces(mePid);
-    const spots = legalSettlementVertices(view, mePid);
-    const lens = Object.fromEntries(order.map((p) => [p, longestRoadLength(view, p)]));
-    return {
-      H: { ...my.lo },
-      cards: my.total,
-      ratios: tradeRatios(view, mePid),
-      spots,
-      cityOK: pc.city < PIECES.cities && legalCityVertices(view, mePid).length > 0,
-      settOK: pc.sett < PIECES.settlements && spots.length > 0,
-      pc,
-      st: stage(),
-      myVp: vpOf(mePid),
-      curLen: lens[mePid],
-      holderLen: lr ? lens[lr] : 0,
-      oppMaxLen: Math.max(0, ...opps.map((p) => lens[p])),
-    };
-  };
-  /** Вариант с ценой: проверка «хватает ли», штрафы за обмен, откат от ближайшей стройки и риск сброса. force — вариант выбран мной (значит, хватало). */
-  const priced = (c: MainCtx, code: DecisionOption['code'], cost: ResourceMap, why: WhyPart[], extra: Partial<DecisionOption>, vpGain: number, force = false): DecisionOption | null => {
-    let plan = affordPlan(c.H, cost, c.ratios);
-    // Банк не помогает — можно ли выменять недостающее у соперника, у которого это точно есть
-    let trade: DecisionOption['trade'] | undefined;
-    let tradeN = 0;
-    if (!plan && !force) {
-      // Обмен с игроком предлагаем только ради города или поселения: ради дороги/карты совет слишком шаткий
-      if (code !== 'city' && code !== 'settlement') return null;
-      const tg = tradeGive(c.H, cost);
-      if (!tg) return null;
-      const myVp = c.myVp;
-      const partner = opps
-        .filter((p) => {
-          const v = vpOf(p);
-          return v < T - 2 && !(p === topOpp() && v > myVp);
-        })
-        .filter((p) => RESOURCES.every((r) => hand(p).lo[r] >= (tg.get[r] ?? 0)))
-        .sort((a, b) => vpOf(a) - vpOf(b))[0];
-      if (!partner) return null;
-      trade = { with: ref(partner, true), give: compact(tg.give), get: compact(tg.get) };
-      tradeN = tg.n;
-      plan = [];
-    }
-    const after = { ...c.H };
-    let cards = c.cards;
-    if (trade)
-      for (const r of RESOURCES) {
-        after[r] += (trade.get[r] ?? 0) - (trade.give[r] ?? 0);
-      }
-    for (const s of plan ?? []) {
-      after[s.give] -= s.giveCount;
-      after[s.receive] += 1;
-      cards -= s.giveCount - 1;
-    }
-    for (const r of RESOURCES) {
-      after[r] = Math.max(0, after[r] - cost[r]);
-      cards -= cost[r];
-    }
-    const out = [...why];
-    if (c.myVp + vpGain >= T) out.push({ k: 'win', v: 100 });
-    if (tradeN) out.push({ k: 'trade', v: -(2 + 2 * tradeN), n: tradeN });
-    const given = (plan ?? []).reduce((a, s) => a + s.giveCount, 0);
-    if (given) out.push({ k: 'bank', v: -r1(given * 0.5), n: given });
-    let back = 0;
-    const goals: [boolean, ResourceMap, string][] = [
-      [c.cityOK, COSTS.city, 'city'],
-      [c.settOK, COSTS.settlement, 'settlement'],
-    ];
-    for (const [ok, gc, gcode] of goals) {
-      if (!ok || gcode === code) continue;
-      const before = missing(c.H, gc);
-      if (before <= 2) back = Math.max(back, missing(after, gc) - before);
-    }
-    if (back > 0) out.push({ k: 'progress', v: -back * CARD, n: back });
-    const rk = risk(Math.max(0, cards));
-    if (rk) out.push(rk);
-    return { code, cost: compact(cost), ...(plan?.length ? { bank: plan } : {}), ...(trade ? { trade } : {}), ...extra, score: total(out), why: out };
-  };
-  const cityOpt = (c: MainCtx, v: string, force = false) => {
-    const s = spotInfo(v);
-    return priced(c, 'city', COSTS.city, [{ k: 'vp', v: VP, n: 1 }, { k: 'prod', v: r1(s.pips * c.st), n: s.pips }], { target: v, spot: s }, 1, force);
-  };
-  const settOpt = (c: MainCtx, v: string, force = false) => {
-    const s = spotInfo(v);
-    const why: WhyPart[] = [{ k: 'vp', v: VP, n: 1 }, { k: 'prod', v: r1(s.pips * c.st), n: s.pips }];
-    if (s.harbor && !myHarbors().has(s.harbor)) why.push({ k: 'harbor', v: 2 });
-    return priced(c, 'settlement', COSTS.settlement, why, { target: v, spot: s }, 1, force);
-  };
-  const roadOpt = (c: MainCtx, e: string, force = false) => {
-    const why: WhyPart[] = [];
-    let vpGain = 0;
-    const next = { board, buildings, roads: { ...roads, [e]: mePid } } as unknown as BoardView;
-    const len = longestRoadLength(next, mePid);
-    if (lr !== mePid) {
-      const bar = Math.max(LONGEST_ROAD_MIN, (lr ? c.holderLen : 0) + 1);
-      if (len >= bar) {
-        why.push({ k: 'lr', v: 2 * VP, n: len });
-        vpGain = 2;
-      } else if (len > c.curLen && bar - len <= 2) why.push({ k: 'lrStep', v: r1((3 - (bar - len)) * 1.5), n: bar - len });
-    } else if (len > c.curLen && c.oppMaxLen >= c.curLen - 1) why.push({ k: 'lrDefend', v: 4, n: len });
-    // Открывает ли дорога новое место под поселение (сразу или следующим отрезком)
-    const legal = new Set(c.spots);
-    const have = c.spots.length > 0;
-    const pieceF = c.pc.sett < PIECES.settlements ? 1 : 0.5;
-    const free = (v: string) => !buildings[v] && !legal.has(v) && satisfiesDistance(view, v);
-    let best: { v: number; n: number } | null = null;
-    const consider = (v: string, f: number) => {
-      const s = spotInfo(v);
-      const val = r1((VP + s.pips * c.st) * f * pieceF);
-      if (!best || val > best.v) best = { v: val, n: s.pips };
-    };
-    const [a, b] = topo.edges.get(e)!.vertices;
-    for (const v of [a, b]) {
-      if (free(v)) consider(v, have ? 0.15 : 0.4);
-      if (buildings[v] && buildings[v].owner !== mePid) continue;
-      for (const e2 of topo.vertices.get(v)!.edges) {
-        if (e2 === e || roads[e2]) continue;
-        const [x, y] = topo.edges.get(e2)!.vertices;
-        const u = x === v ? y : x;
-        if (u !== a && u !== b && free(u)) consider(u, have ? 0.05 : 0.2);
-      }
-    }
-    const bb = best as { v: number; n: number } | null;
-    if (bb) why.push({ k: 'spot', v: bb.v, n: bb.n });
-    return priced(c, 'road', COSTS.road, why, { target: e }, vpGain, force);
-  };
-  const devOpt = (c: MainCtx, force = false) => {
-    const why: WhyPart[] = [{ k: 'dev', v: 7 }];
-    if (la !== mePid) {
-      const need = Math.max(LARGEST_ARMY_MIN, (la ? knights[la] ?? 0 : 0) + 1) - (knights[mePid] ?? 0);
-      if (need <= 2) why.push({ k: 'army', v: 4, n: need });
-    }
-    if (c.myVp >= T - 2) why.push({ k: 'vp', v: 3 });
-    return priced(c, 'dev', COSTS.devCard, why, {}, 0, force);
-  };
-  const myPipsOn = (hex: string | undefined) => {
-    if (!hex) return 0;
-    let m = 0;
-    for (const v of topo.hexes.get(hex)?.vertices ?? []) if (buildings[v]?.owner === mePid) m += buildings[v].kind === 'city' ? 2 : 1;
-    return m * hexInfo(hex).pips;
-  };
-  const knightTakesArmy = () => la !== mePid && (knights[mePid] ?? 0) + 1 >= Math.max(LARGEST_ARMY_MIN, (la ? knights[la] ?? 0 : 0) + 1);
-  const knightOpt = (): DecisionOption => {
-    const why: WhyPart[] = [{ k: 'steal', v: CARD }];
-    if (knightTakesArmy()) why.push({ k: 'army', v: 2 * VP, n: (knights[mePid] ?? 0) + 1 });
-    const blocked = myPipsOn(robber);
-    if (blocked) why.push({ k: 'unblock', v: r1(blocked * 1.5), n: blocked });
-    return { code: 'knight', free: true, score: total(why), why };
-  };
-
-  /** Варианты основной фазы: лучший город, лучшее поселение, лучшая дорога, карта развития, воин, «копить». */
-  const mainOptions = (chosen: { code: 'city' | 'settlement' | 'road' | 'dev' | 'end'; target?: string }, knightsAvail: number): { options: DecisionOption[]; chosenIndex: number; bestIndex: number } => {
-    const c = mainCtx();
-    const opts2: DecisionOption[] = [];
-    const bestOf = (list: (DecisionOption | null)[]) => (list.filter(Boolean) as DecisionOption[]).sort((a, b) => b.score - a.score)[0];
-    const pushBest = (code: 'city' | 'settlement' | 'road', list: (DecisionOption | null)[], mk: (v: string, force: boolean) => DecisionOption | null) => {
-      const best = bestOf(list);
-      if (best) opts2.push(best);
-      if (chosen.code === code && chosen.target && best?.target !== chosen.target) {
-        const mine = mk(chosen.target, true);
-        if (mine) opts2.push(mine);
-      }
-    };
-    pushBest('city', c.cityOK ? legalCityVertices(view, mePid).map((v) => cityOpt(c, v)) : [], (v, f) => cityOpt(c, v, f));
-    pushBest('settlement', c.settOK ? c.spots.map((v) => settOpt(c, v)) : [], (v, f) => settOpt(c, v, f));
-    pushBest('road', c.pc.road < PIECES.roads ? legalRoadEdges(view, mePid).map((e) => roadOpt(c, e)) : [], (e, f) => roadOpt(c, e, f));
-    const dev = devBought < deckSize ? devOpt(c, chosen.code === 'dev') : null;
-    if (dev) opts2.push(dev);
-    if (knightsAvail > 0) opts2.push(knightOpt());
-    const rk = risk(c.cards);
-    opts2.push({ code: 'end', score: rk ? rk.v : 0, why: rk ? [rk] : [] });
-    opts2.sort((a, b) => b.score - a.score);
-    const chosenIndex = Math.max(0, opts2.findIndex((o) => o.code === chosen.code && (!chosen.target || o.target === chosen.target)));
-    const bestIndex = opts2.findIndex((o) => !o.free);
-    return { options: opts2, chosenIndex, bestIndex };
-  };
 
   // ── ход за ходом ──
   let turn = 0;
@@ -513,6 +224,74 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
   let blockedCards = 0;
   let robbedMe = 0;
   let stolenFromMe = 0;
+
+  // ── мой план против лучшего варианта: проверяется один раз за мой ход, в начале основной фазы ──
+  let curPlan: PlanStep[] = [];
+  let planNext = 0;
+  let rolled = false;
+  let planPending = false;
+  let planTurn = null as { turn: number; at: number; hand: ResCount; handExact: boolean; adv: PlanAdvice } | null;
+  let myTurnBuilt: { code: string; target?: string }[] = [];
+  const planFlags: Extract<Moment, { kind: 'plan' }>[] = [];
+  const PLAN_TRIGGER = new Set(['built', 'devCardBought', 'devCardPlayed', 'bankTrade', 'tradeOffered']);
+  const planCheck = (t: number) => {
+    if (!curPlan.length || !cur) return;
+    const pc = pieces(mePid);
+    const world: PlanWorld = {
+      view,
+      hand: { ...my.lo },
+      ratios: tradeRatios(view, mePid),
+      pieces: { roads: PIECES.roads - pc.road, settlements: PIECES.settlements - pc.sett, cities: PIECES.cities - pc.city },
+      devLeft: devBought < deckSize,
+      me: mePid,
+    };
+    cur.plan = planUnitsInfo(curPlan, world).slice(0, 8);
+    const adv = advisePlan(sc, curPlan, world, devPlayedThisTurn ? 0 : knightsAvail);
+    if (!adv) return;
+    cur.planCode = adv.code;
+    planTurn = { turn, at: sec(t), hand: compact(my.lo), handExact: my.exact, adv };
+  };
+  /** Конец моего хода: что стало с планом — момент, если план был слабее лучшего / мешал / сломался, или удачный. */
+  const finishPlan = () => {
+    const pt = planTurn;
+    planTurn = null;
+    if (!pt || pt.turn !== turn) return;
+    const { adv } = pt;
+    const first = adv.planned.first ?? adv.planned;
+    const followed = myTurnBuilt.some((a) => a.code === first.code && (first.code === 'dev' || a.target === first.target));
+    const didBest = myTurnBuilt.some((a) => a.code === adv.best.code);
+    const top = adv.planned.option?.why.find((w) => w.k === 'lr' || w.k === 'win' || w.k === 'vp');
+    let severity: 'mistake' | 'missed' | 'good';
+    if (adv.code === 'planOk') {
+      // План был лучшим ходом (или почти), я его выполнил, и он дал очко
+      if (!followed || !adv.planned.option || adv.planned.combo || adv.gap >= 2 || !top) return;
+      severity = 'good';
+    } else {
+      // Лучший вариант я всё равно сделал в этот ход — план не помешал
+      if (didBest && !(adv.code === 'planWeak' && followed && adv.best.code === first.code)) return;
+      severity = adv.severity ?? 'missed';
+    }
+    const vp = adv.best.why.find((w) => w.k === 'vp' || w.k === 'lr');
+    const prod = adv.best.why.find((w) => w.k === 'prod');
+    planFlags.push({
+      kind: 'plan',
+      severity,
+      turn: pt.turn,
+      round: round(pt.turn),
+      at: pt.at,
+      code: adv.code,
+      hand: pt.hand,
+      handExact: pt.handExact,
+      planned: adv.planned,
+      best: adv.best,
+      gap: adv.gap,
+      followed,
+      repeat: 1,
+      ...(severity === 'good'
+        ? { impact: { vp: top!.k === 'lr' ? 2 : 1 } }
+        : { impact: { ...(vp ? { vp: vp.k === 'lr' ? 2 : 1 } : {}), ...(prod?.n ? { pips: prod.n } : {}) } }),
+    });
+  };
 
   const closeRoadRun = () => {
     if (roadRun && roadRun.turns.length >= 4) {
@@ -563,6 +342,7 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
   /** Конец моего хода: точка «закончил ход», проверка «лучший вариант сделал позже», моменты. */
   const finishMyTurn = (t: number, gameOver: boolean) => {
     if (away) return;
+    finishPlan();
     if (!gameOver) {
       mainDecision(t, { code: 'end' });
       const d = decisions[decisions.length - 1];
@@ -651,6 +431,15 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
     const p = e.player as string | undefined;
     const mine = p === mePid;
     const myMove = mine && curPid === mePid && !away;
+    while (planNext < planAt.length && planAt[planNext].i <= i) curPlan = planAt[planNext++].steps;
+    // Начало моей основной фазы: кубики брошены, я ещё ничего не сделал — здесь план сверяется с лучшим вариантом
+    if (planPending && rolled && curPid === mePid && turn > 0 && !away) {
+      const tradeWithMe = e.type === 'tradeCompleted' && (e.from === mePid || e.to === mePid);
+      if (e.type === 'turnStarted' || e.type === 'gameWon' || tradeWithMe || (mine && PLAN_TRIGGER.has(e.type))) {
+        planPending = false;
+        planCheck(t);
+      }
+    }
     switch (e.type) {
       case 'snap': {
         const snap = (e.p as Record<string, { r: number[]; d: number[] }>) ?? {};
@@ -673,6 +462,10 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
         pendingKnight = false;
         myTurnActs = [];
         myTurnDecisions = [];
+        myTurnBuilt = [];
+        rolled = false;
+        planPending = curPid === mePid;
+        planTurn = null;
         openTurn(turn, curPid, t);
         if (curPid === mePid) {
           knightsAvail = Math.max(knightLower(turn), snapKnights ?? 0);
@@ -684,6 +477,7 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
         if (mine) addGain(e.gains as Partial<ResourceMap>);
         break;
       case 'diceRolled':
+        rolled = true;
         if (cur) {
           cur.dice = e.dice as [number, number];
           cur.total = e.total as number;
@@ -765,6 +559,7 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
           mainDecision(t, { code: kind, target: at });
         }
         if (mine && turn > 0 && curPid === mePid) {
+          if (!free) myTurnBuilt.push({ code: kind, target: at });
           myTurnActs.push(kind);
           if (!away) myActs.push({ turn, code: kind });
         }
@@ -779,6 +574,7 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
       case 'devCardBought':
         if (myMove) mainDecision(t, { code: 'dev' });
         if (mine && curPid === mePid) {
+          myTurnBuilt.push({ code: 'dev' });
           myTurnActs.push('dev');
           if (!away) myActs.push({ turn, code: 'dev' });
         }
@@ -1086,6 +882,19 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
       ...(played ? { playedTurn: played } : {}),
       impact: { turns, ...(first.reason === 'army' ? { vp: 2 } : { pips: first.pips }) },
     });
+  }
+  // План: то же самое несколько моих ходов подряд — один момент со счётчиком
+  for (let i = 0; i < planFlags.length; i++) {
+    const first = planFlags[i];
+    let last = first;
+    const same = (x: (typeof planFlags)[number]) =>
+      x.severity !== 'good' && first.severity !== 'good' && x.turn === last.turn + n && x.code === first.code && x.planned.code === first.planned.code && x.planned.target === first.planned.target && x.best.code === first.best.code;
+    while (i + 1 < planFlags.length && same(planFlags[i + 1])) {
+      last = planFlags[++i];
+      first.repeat++;
+    }
+    if (first.repeat > 1) first.impact = { ...first.impact, turns: first.repeat };
+    moments.push(first);
   }
   // Когда упущенное всё же было сделано: для «Самой длинной дороги» — ход, когда я её взял
   for (const m of moments) {

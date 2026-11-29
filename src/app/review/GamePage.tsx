@@ -9,7 +9,7 @@ import { haptic } from '../../fx';
 import { eraCoverMd } from '../era';
 import { Icon } from '../icons';
 import { PointsHex } from './Art';
-import { actText, clock, momentText, optionLabel, resList, turningText, whyChip } from './momentText';
+import { actText, clock, momentText, optionLabel, resList, turningText, unitLabel, whyChip } from './momentText';
 import { placeText } from './text';
 import { MomentBoard, ReplayViewer } from './ReplayBoard';
 
@@ -25,7 +25,8 @@ export function GamePage({ row, onBack, onStories }: { row: ReviewGameRow; onBac
   const play = g?.play;
   const stepsUpTo = (turn: number) => (play?.steps ?? []).filter((x) => x[0] <= turn).length;
   const decisions = g?.play?.decisions ?? [];
-  const moments = [...(g?.moments ?? [])].sort((a, b) => sevRank(a) - sevRank(b) || a.turn - b.turn);
+  const planTurns = new Set((g?.moments ?? []).filter((m) => m.kind === 'plan' && m.severity !== 'good').map((m) => m.turn));
+  const moments = [...(g?.moments ?? [])].filter((m) => !(m.kind === 'option' && planTurns.has(m.turn))).sort((a, b) => sevRank(a) - sevRank(b) || a.turn - b.turn);
   const opp = row.opponents.map((o) => o.name).join(L(' и ', ' және ', ' and '));
 
   return (
@@ -212,6 +213,11 @@ function TurnRow({ t, decisions, openDec, setOpenDec, onBoard }: { t: TimelineTu
           </button>
         )}
       </div>
+      {t.plan && t.plan.length > 0 && (
+        <div className={`rv-turn-plan ${t.planCode && t.planCode !== 'planOk' ? 'weak' : ''}`}>
+          {L('План', 'Жоспар', 'Plan')}: {t.plan.map(unitLabel).join(' → ')}
+        </div>
+      )}
       <div className="rv-turn-body">
         {t.total !== undefined && <span className="rv-dice">{t.total}</span>}
         {t.gained && resList(t.gained) && <span className="rv-gain">+{resList(t.gained)}</span>}

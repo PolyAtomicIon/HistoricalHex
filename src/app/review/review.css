@@ -633,3 +633,5 @@ html[data-theme='light'] .rv-stories, html[data-theme='light'] .rv-hero { --rv-g
 .rv-wk-bar { height: 76px; }
 .rv-wk-n b { font-size: 20px; }
 .rv-progress { gap: 10px; padding: 14px 16px; }
+.rv-turn-plan { font-size: 13px; color: var(--ink-2); padding: 4px 8px; border-radius: 8px; background: rgba(var(--fg-rgb), 0.05); }
+.rv-turn-plan.weak { background: rgba(242, 181, 68, 0.14); color: var(--ink); }

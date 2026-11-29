@@ -7817,3 +7817,22 @@ html.lite .hub-hero-img { animation: none; }
 }
 .tool .cnt.hot { background: var(--accent); color: var(--accent-ink); }
 .tool .cnt.bad { background: var(--bad); color: #fff; }
+
+/* Наставник в шторке плана: оценка ходов из разбора партии */
+.coach-card {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 12px;
+  border-radius: 18px;
+  background: rgba(var(--fg-rgb), 0.06);
+}
+.coach-card.warn { background: rgba(242, 181, 68, 0.14); }
+.coach-card > img { width: 52px; height: 52px; object-fit: contain; }
+.coach-card .cc-tx { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 14px; line-height: 1.4; color: var(--ink); }
+.coach-card .cc-tx b { font-size: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent-text); }
+.coach-card .cc-tx small { color: var(--ink-3); font-size: 12px; }
+.coach-card .cc-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.coach-card .cc-chips i { font-style: normal; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: rgba(var(--fg-rgb), 0.08); color: var(--ink-2); }
+.coach-card > .btn { grid-column: 2; justify-self: start; }

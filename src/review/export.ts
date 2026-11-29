@@ -249,6 +249,22 @@ function logRows(x: ExportGame, lang: ExportLang): (string | number)[][] {
       case 'board':
       case 'snap': // снимок рук всех игроков — только для серверного разбора, в файл не идёт
         continue;
+      case 'plan': {
+        // Планы приватны: в выгрузку идёт только мой
+        if (!mine(e.player)) continue;
+        const steps = Array.isArray(e.steps) ? (e.steps as { kind?: unknown; at?: unknown; give?: unknown; receive?: unknown; want?: unknown }[]) : [];
+        det =
+          steps
+            .map((s) =>
+              s.kind === 'bank'
+                ? `bank ${R[String(s.give)] ?? '?'}→${R[String(s.receive)] ?? '?'}`
+                : s.kind === 'offer'
+                  ? `offer ${rs(s.give)}→${rs(s.want)}`
+                  : `${String(s.kind)}${typeof s.at === 'string' ? ` ${s.at}` : ''}`,
+            )
+            .join(' > ') || '—';
+        break;
+      }
       case 'gameStarted':
         who = '';
         det = `${T.order}: ${((e.order as string[]) ?? []).map(nm).join(', ')}`;
@@ -367,6 +383,11 @@ function momentRows(x: ExportGame, lang: ExportLang): (string | number)[][] {
         return `trade with ${who(m.partner)} (me ${m.myVp}vp): gave ${rs(m.gave)}, got ${rs(m.got)}`;
       case 'roadSpree':
         return `${m.roads} paid roads on turns ${m.from}-${m.to}, no settlement, no longest road${m.hadSpot ? '; a settlement spot was already open' : ''}`;
+      case 'plan': {
+        const p = m.planned;
+        const what = `${p.code}${p.option?.spot ? ` ${spot(p.option.spot)}` : ''}${p.n > 1 ? ` (+${p.n - 1} roads)` : ''}${p.status === 'broken' ? ` [blocked: ${p.reason}]` : p.missing ? ` [missing ${rs(p.missing)}]` : ''}${p.option ? ` {score ${p.option.score}}` : ''}`;
+        return `${m.code}: hand ${rs(m.hand)}${m.handExact ? '' : ' (at least)'}; planned ${what}; best ${opt(m.best)}; gap ${m.gap}; ${m.followed ? 'followed the plan' : 'did not follow the plan'}${m.repeat > 1 ? `; repeated ${m.repeat} turns` : ''}`;
+      }
       case 'award':
         return `${m.award} ${m.gained ? 'gained' : `lost${m.by ? ` to ${who(m.by)}` : ''}`} (${m.size})`;
     }

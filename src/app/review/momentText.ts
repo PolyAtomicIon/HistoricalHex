@@ -2,7 +2,7 @@
 // Данные приходят кодами и числами (src/review/moments.ts), здесь — человеческие фразы.
 
 import { L, en } from '../../i18n/l';
-import type { DecisionOption, HexInfo, Moment, PlayerRef, Res, ResCount, SpotInfo, TimelineAct, TurningPoint, WhyPart } from '../../review/types';
+import type { DecisionOption, HexInfo, Moment, PlanReason, PlanUnitInfo, PlayerRef, Res, ResCount, SpotInfo, TimelineAct, TurningPoint, WhyPart } from '../../review/types';
 
 const RES = (): Record<Res, string> => ({
   brick: L('кирпич', 'кірпіш', 'brick'),
@@ -204,6 +204,21 @@ export function momentText(m: Moment): MomentText {
         body: L('{n} дорог подряд с хода {a} по {b}, ни одного поселения.', '{a}-жүрістен {b}-жүріске дейін қатарынан {n} жол, бірде-бір қоныс жоқ.', '{n} roads in a row from turn {a} to {b}, no settlement.', { n: m.roads, a: m.from, b: m.to }) + (m.hadSpot ? ' ' + L('Место под поселение уже было.', 'Қоныс орны бар еді.', 'A free spot was already there.') : ''),
         better: L('Две дороги — и ставь поселение.', 'Екі жол — сосын қоныс.', 'Two roads, then a settlement.'),
       };
+    case 'plan': {
+      const planned = unitLabel(m.planned);
+      if (m.severity === 'good') return { title: `${turn}: ${L('план сработал', 'жоспар іске асты', 'the plan worked')}`, body: L('В плане было: {p} — и это был лучший ход.', 'Жоспарда: {p} — бұл ең жақсы жүріс еді.', 'Planned: {p}, and it was the best move.', { p: planned }) };
+      const why =
+        m.code === 'planBlocked'
+          ? L('Этот шаг плана уже не сработал бы{r}.', 'Жоспардың бұл қадамы енді жүрмейтін еді{r}.', 'That plan step could no longer work{r}.', { r: m.planned.reason ? ` (${reasonText(m.planned.reason)})` : '' })
+          : m.code === 'betterNow'
+            ? L('На него не хватало карт даже через обмен.', 'Оған айырбаспен де карта жетпеді.', 'You couldn’t afford it even with trades.')
+            : L('Он был слабее лучшего хода.', 'Ол ең жақсы жүрістен әлсіз еді.', 'It was weaker than the best move.');
+      return {
+        title: `${turn}: ${L('план слабее лучшего хода', 'жоспар ең жақсы жүрістен әлсіз', 'plan weaker than the best move')}`,
+        body: L('В плане было: {p}. {w}', 'Жоспарда: {p}. {w}', 'Planned: {p}. {w}', { p: planned, w: why }) + (m.repeat > 1 ? ' ' + L('Так {n} подряд.', 'Қатарынан {n}.', '{n} in a row.', { n: turnsW(m.repeat) }) : ''),
+        better: L('Лучше было: {b}.', 'Жақсырақ еді: {b}.', 'Better: {b}.', { b: optionLabel(m.best) }),
+      };
+    }
     case 'award': {
       const name = m.award === 'longestRoad' ? L('«Самая длинная дорога»', '«Ең ұзын жол»', '“Longest road”') : L('«Самое большое войско»', '«Ең үлкен әскер»', '“Largest army”');
       return m.gained
@@ -279,3 +294,44 @@ export function actText(a: TimelineAct): string {
 }
 
 export const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+
+/** Пункт плана: «2 дороги и поселение», «город», «карта развития». */
+export function unitLabel(u: PlanUnitInfo): string {
+  switch (u.code) {
+    case 'city':
+      return L('город', 'қала', 'city');
+    case 'settlement':
+      return u.n > 1 ? L('{r} и поселение', '{r} және қоныс', '{r} and a settlement', { r: L(`${u.n - 1} ${ru3(u.n - 1, 'дорога', 'дороги', 'дорог')}`, `${u.n - 1} жол`, en(u.n - 1, 'road', 'roads')) }) : L('поселение', 'қоныс', 'settlement');
+    case 'road':
+      return u.n > 1 ? L(`${u.n} ${ru3(u.n, 'дорога', 'дороги', 'дорог')}`, `${u.n} жол`, en(u.n, 'road', 'roads')) : L('дорога', 'жол', 'road');
+    case 'dev':
+      return L('карта развития', 'даму картасы', 'development card');
+    case 'bank':
+      return L('обмен с банком', 'банкпен айырбас', 'bank trade');
+    case 'offer':
+      return L('предложение обмена', 'айырбас ұсынысы', 'trade offer');
+  }
+}
+
+export function reasonText(r: PlanReason): string {
+  switch (r) {
+    case 'roadTaken':
+      return L('дорогу уже заняли', 'жол бос емес', 'the road is taken');
+    case 'roadNoLink':
+      return L('дорога не связана с твоими', 'жол сенікімен жалғаспайды', 'the road isn’t connected');
+    case 'noRoads':
+      return L('дороги кончились', 'жол таусылды', 'no roads left');
+    case 'spotTaken':
+      return L('место заняли', 'орын бос емес', 'the spot is taken');
+    case 'spotIllegal':
+      return L('место стало недоступно', 'орын қолжетімсіз', 'the spot is no longer legal');
+    case 'noSettlements':
+      return L('поселения кончились', 'қоныс таусылды', 'no settlements left');
+    case 'noCityBase':
+      return L('там нет твоего поселения', 'онда сенің қонысың жоқ', 'no settlement of yours there');
+    case 'noCities':
+      return L('города кончились', 'қала таусылды', 'no cities left');
+    case 'deckEmpty':
+      return L('колода карт развития пуста', 'даму карталары бітті', 'the dev deck is empty');
+  }
+}

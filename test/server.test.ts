@@ -1,7 +1,7 @@
 // Сервер целиком: комната, лобби, боты, выход человека с ботом вместо себя, партия до победы.
 
 import { spawn, execSync, type ChildProcess } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -9,12 +9,13 @@ import WebSocket from 'ws';
 import type { ClientMsg, RoomView, ServerMsg } from '../src/proto';
 
 const PORT = 18790;
+const DATA = mkdtempSync(join(tmpdir(), 'hh-'));
 let server: ChildProcess;
 
 beforeAll(async () => {
   execSync('npm run -s build:server', { stdio: 'ignore' });
   server = spawn('node', ['dist-server/server.mjs'], {
-    env: { ...process.env, PORT: String(PORT), DATA_DIR: mkdtempSync(join(tmpdir(), 'hh-')), BOT_DELAY_MS: '1', BOT_REPLY_MS: '1', BOT_PACE_SCALE: '0' },
+    env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, BOT_DELAY_MS: '1', BOT_REPLY_MS: '1', BOT_PACE_SCALE: '0' },
     stdio: 'pipe',
   });
   await new Promise<void>((ok) => server.stdout!.on('data', (d) => String(d).includes('server on') && ok()));
@@ -81,6 +82,60 @@ describe('server', () => {
     host.ws.close();
     tv.ws.close();
   }, 90_000);
+
+  it('writes my plan to the game log privately: only when it changed, validated, never broadcast', async () => {
+    const c = new TestClient();
+    await c.ready();
+    c.send({ t: 'hello', secret: 'plan-secret-0123456789' });
+    c.send({ t: 'create', settings: { dice: 'random' } });
+    await c.until(() => !!c.room);
+    const pin = c.room!.pin;
+    c.send({ t: 'join', pin, name: 'P' });
+    c.send({ t: 'addBot', level: 'easy' });
+    c.send({ t: 'addBot', level: 'easy' });
+    await c.until(() => c.room!.lobby.length === 3);
+    const tv = new TestClient();
+    await tv.ready();
+    tv.send({ t: 'hello', secret: 'plan-tv-secret-0123456789' });
+    tv.send({ t: 'open', pin });
+    await tv.until(() => !!tv.room);
+    // До начала партии план не пишется
+    c.send({ t: 'plan', steps: [{ id: 'early1', kind: 'devCard' }] });
+    c.send({ t: 'start' });
+    await c.until(() => c.room?.status === 'playing');
+    const plan = [
+      { id: 'planX1', kind: 'road' as const, at: 'v0_2~v0_4', for: 'planX2' },
+      { id: 'planX2', kind: 'settlement' as const, at: 'v0_4' },
+    ];
+    c.send({ t: 'plan', steps: plan });
+    c.send({ t: 'plan', steps: plan }); // тот же — второй строки нет
+    c.send({ t: 'plan', steps: [{ id: 'bad', kind: 'castle' }] as never });
+    c.send({ t: 'plan', steps: Array.from({ length: 25 }, (_, i) => ({ id: `d${i}`, kind: 'devCard' as const })) });
+    c.send({ t: 'plan', steps: [...plan, { id: 'planX3', kind: 'devCard' as const, junk: 'zzz' } as never] });
+    c.send({ t: 'plan', steps: [] });
+    tv.send({ t: 'plan', steps: plan }); // зритель не за столом — не пишется
+    c.send({ t: 'ping' });
+    tv.send({ t: 'ping' });
+    await c.until(() => c.msgs.some((m) => m.t === 'pong'));
+    await tv.until(() => tv.msgs.some((m) => m.t === 'pong'));
+    expect(c.msgs.filter((m) => m.t === 'error').length).toBe(2);
+    const rows = readFileSync(join(DATA, 'logs', `${pin}.jsonl`), 'utf8').trimEnd().split('\n').map((l) => JSON.parse(l) as { type: string; player?: string; turn?: number; steps?: unknown; seq?: number });
+    const plans = rows.filter((r) => r.type === 'plan');
+    expect(plans.map((r) => r.steps)).toEqual([plan, [...plan, { id: 'planX3', kind: 'devCard' }], []]);
+    for (const r of plans) {
+      expect(r.player).toBe(c.room!.me);
+      expect(typeof r.turn).toBe('number');
+      expect(r.seq).toBeUndefined();
+    }
+    // Строка плана — после начала партии (сначала дописаны накопившиеся события)
+    expect(rows.findIndex((r) => r.type === 'gameStarted')).toBeGreaterThanOrEqual(0);
+    expect(rows.findIndex((r) => r.type === 'gameStarted')).toBeLessThan(rows.findIndex((r) => r.type === 'plan'));
+    // Никому не ушло: ни зрителю, ни мне самому
+    expect(JSON.stringify(tv.msgs)).not.toContain('planX');
+    expect(JSON.stringify(c.msgs)).not.toContain('planX');
+    c.ws.close();
+    tv.ws.close();
+  }, 30_000);
 
   it('accepts physical dice only with valid values', async () => {
     const c = new TestClient();

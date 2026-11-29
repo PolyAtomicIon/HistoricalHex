@@ -47,6 +47,8 @@ import { ArmyRace, MarketTab, NumbersTab } from './TableInfo';
 import { TRADE_UI_LABEL, TradeCard, TradeCaravan, setTradeUi, useTradeUi } from './TradeOffer';
 import type { TradeUi } from './TradeOffer';
 import type { LogEntry } from './gameLog';
+import { coachOptions, planAdvice } from '../review/coach';
+import { optionLabel, reasonText, unitLabel, whyChip } from './review/momentText';
 import { STEP_ICON, STEP_LABEL, STEP_SHORT, checkPlan, doneSteps, settlementRoutes, goalHints, loadPlan, moveUnit, newStepId, planUnits, removeUnit, savePlan, smartOrder, stepAction } from './planner';
 import { Fact, FactsList, useRotatingFact } from './Facts';
 import { useLearn } from './learn/Learn';
@@ -217,10 +219,21 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
   }, []);
 
   const planRef = useRef(plan);
+  const planSendT = useRef(0);
+  const sendPlan = (p: PlanStep[]) => {
+    window.clearTimeout(planSendT.current);
+    // разбор партии сравнит план с лучшим ходом; видит только сам игрок
+    planSendT.current = window.setTimeout(() => conn.send({ t: 'plan', steps: p }), 800);
+  };
+  useEffect(() => {
+    if (plan.length) sendPlan(plan);
+    return () => window.clearTimeout(planSendT.current);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const setPlan = (p: PlanStep[]) => {
     planRef.current = p;
     setPlanState(p);
     savePlan(room.pin, me, p);
+    sendPlan(p);
   };
 
   // Что уже построено своими руками — из плана убираем само («молодец, сделано»), чужое — оставляем сломанным
@@ -2222,6 +2235,48 @@ function Pips({ n }: { n: number }) {
   );
 }
 
+/** Наставник в плане: та же оценка ходов, что в разборе партии. Слабый план — «лучше так», без плана — лучший ход сейчас. */
+function CoachCard({ plan, setPlan, pub, priv, me }: { plan: PlanStep[]; setPlan: (p: PlanStep[]) => void; pub: PublicState; priv: PrivateView; me: PlayerId }) {
+  const advice = useMemo(() => (plan.length ? planAdvice(plan, pub, priv, me) : null), [plan, pub, priv, me]);
+  const coach = useMemo(() => coachOptions(pub, priv, me), [pub, priv, me]);
+  // План в порядке — молчим; плана нет — подсказываем лучший ход сейчас
+  if (advice?.code === 'planOk') return null;
+  const best = advice ? advice.best : coach.bestIndex >= 0 ? coach.options[coach.bestIndex] : undefined;
+  if (!best || best.code === 'end' || best.code === 'knight') return null;
+  const toStep = (o: typeof best): PlanStep | null =>
+    o.code === 'city' && o.target ? { id: newStepId(), kind: 'city', at: o.target } : o.code === 'settlement' && o.target ? { id: newStepId(), kind: 'settlement', at: o.target } : o.code === 'road' && o.target ? { id: newStepId(), kind: 'road', at: o.target } : o.code === 'dev' ? { id: newStepId(), kind: 'devCard' } : null;
+  const step = toStep(best);
+  const weak = !!advice;
+  return (
+    <div className={`coach-card ${weak ? 'warn' : ''}`}>
+      <img src={`${import.meta.env.BASE_URL}review/mentor.webp`} alt="" />
+      <div className="cc-tx">
+        <b>{L('Наставник', 'Ұстаз', 'Mentor')}</b>
+        <span>
+          {weak
+            ? advice!.code === 'planBlocked'
+              ? L('Шаг плана «{p}» уже не сработает{r}. Сейчас сильнее: {b}.', 'Жоспардың «{p}» қадамы енді жүрмейді{r}. Қазір күштірек: {b}.', 'Plan step “{p}” won’t work{r}. Stronger now: {b}.', { p: unitLabel(advice!.planned), r: advice!.planned.reason ? ` (${reasonText(advice!.planned.reason)})` : '', b: optionLabel(best) })
+              : L('В плане «{p}», а сильнее сейчас: {b}.', 'Жоспарда «{p}», ал қазір күштірек: {b}.', 'Your plan has “{p}”, but stronger now: {b}.', { p: unitLabel(advice!.planned), b: optionLabel(best) })
+            : L('Сейчас сильнее всего: {b}.', 'Қазір ең күштісі: {b}.', 'Strongest move now: {b}.', { b: optionLabel(best) })}
+        </span>
+        {best.why.length > 0 && (
+          <span className="cc-chips">
+            {best.why.slice(0, 3).map((w, i) => (
+              <i key={i}>{whyChip(w)}</i>
+            ))}
+          </span>
+        )}
+        {best.trade?.unsure && <small>{L('Обмен с игроком: бот может отказать.', 'Ойыншымен айырбас: бот бас тартуы мүмкін.', 'Player trade: the bot may refuse.')}</small>}
+      </div>
+      {step && (
+        <button className="btn small-btn" onClick={() => setPlan([step, ...plan])}>
+          {weak ? L('Первым в план', 'Жоспарға бірінші', 'Plan it first') : L('В план', 'Жоспарға', 'Add to plan')}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function PlanSheet({
   checked,
   plan,
@@ -2326,6 +2381,7 @@ function PlanSheet({
   return (
     <div className="stack">
       {me && <IncomeStrip pub={pub} pid={me} label={L('Твой доход по числам', 'Сандар бойынша табысың', 'Your income by number')} />}
+      {me && <CoachCard plan={plan} setPlan={setPlan} pub={pub} priv={priv} me={me} />}
       {checked.length > 0 ? (
         <div className={`plan-sum ${brokenN ? 'bad' : ready === checked.length ? 'good' : ''}`}>
           <div className="ps-main">
