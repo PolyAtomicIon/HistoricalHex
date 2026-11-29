@@ -573,14 +573,23 @@ export function Board2D(props: Board2DProps) {
               return l ? { x: l.x1, y: l.y1 } : undefined;
             })();
             if (!p) return null;
-            const w = pin.text.length * S * 0.25 + S * 0.42;
-            const h = S * 0.5;
+            const w = pin.text.length * S * 0.23 + S * 0.4;
+            const h = S * 0.46;
+            // Плашка не выходит за рамку поля: сдвиг вбок у края, вниз — если сверху нет места
+            const [bx, by, bw] = vb.current;
+            const pad = S * 0.08;
+            const dx = Math.max(bx + pad - (p.x - w / 2), Math.min(0, bx + bw - pad - (p.x + w / 2)));
+            const below = p.y - S * 0.7 - h / 2 < by + pad;
+            const dy = below ? S * 0.7 : -S * 0.7;
+            const tail = below
+              ? `M ${-dx - S * 0.09} ${-h / 2 + 1} L ${-dx} ${-h / 2 - S * 0.12} L ${-dx + S * 0.09} ${-h / 2 + 1} Z`
+              : `M ${-dx - S * 0.09} ${h / 2 - 1} L ${-dx} ${h / 2 + S * 0.12} L ${-dx + S * 0.09} ${h / 2 - 1} Z`;
             return (
               <g key={`pin${k}`} transform={`translate(${p.x} ${p.y})`} className={`b2d-pin ${pin.tone}`} aria-hidden>
                 <circle r={S * 0.27} className="pin-ring" />
                 <Up>
-                  <g transform={`translate(0 ${-S * 0.72})`}>
-                    <path d={`M ${-S * 0.09} ${h / 2 - 1} L 0 ${h / 2 + S * 0.12} L ${S * 0.09} ${h / 2 - 1} Z`} className="pin-tail" />
+                  <g transform={`translate(${dx} ${dy})`}>
+                    <path d={tail} className="pin-tail" />
                     <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} className="pin-bg" />
                     <text y={S * 0.1} textAnchor="middle" className="pin-tx">
                       {pin.text}

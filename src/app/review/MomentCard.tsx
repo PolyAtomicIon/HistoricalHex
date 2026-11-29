@@ -52,9 +52,11 @@ function Row({ tone, label, text, extra }: { tone: 'me' | 'best'; label: string;
   return (
     <div className={`mc-row ${tone}`}>
       <i />
-      <span className="mc-k">{label}</span>
-      <b>{text}</b>
-      {extra && <span className="mc-x">{extra}</span>}
+      <span className="mc-v">
+        <span className="mc-k">{label}</span>
+        <b>{text}</b>
+        {extra && <span className="mc-x">{extra}</span>}
+      </span>
     </div>
   );
 }

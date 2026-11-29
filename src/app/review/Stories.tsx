@@ -1,7 +1,7 @@
 // Разбор как сторис: полоски сверху, тап справа — дальше, слева — назад, удержание — пауза, смахнуть вниз — закрыть.
 // У каждого слайда своя картина (сгенерирована в стиле игры), ведущий-наставник, счётчики, конфетти, звук и вибрация.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { L } from '../../i18n/l';
 import type { Moment, MomentKind, ReviewData, ReviewGame, TipCode, WhyCode } from '../../review/types';
@@ -89,9 +89,38 @@ export function Stories({ data, single, period, onClose, onPage }: { data: Revie
   });
 
   const s = slides[i];
+  // Поле занимает всё место над текстом: меряем, сколько занял текст слайда, и отдаём полю остальное
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [boardH, setBoardH] = useState<number | undefined>();
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    const root = rootRef.current;
+    if (!s.board || !body || !root) return setBoardH(undefined);
+    const measure = () => {
+      const kids = [...body.children] as HTMLElement[];
+      if (!kids.length) return;
+      const first = kids[0];
+      const last = kids[kids.length - 1];
+      const contentH = last.offsetTop + last.offsetHeight - first.offsetTop;
+      const H = root.clientHeight;
+      const bottom = body.offsetTop + body.clientHeight;
+      // море с картой — до самого текста, без пустой полосы между ними
+      setBoardH(Math.max(H * 0.34, bottom - contentH - 10));
+    };
+    measure();
+    // поле дорисовывается чуть позже текста — перемеряем
+    const t = window.setTimeout(measure, 150);
+    const ro = new ResizeObserver(measure);
+    ro.observe(body);
+    return () => {
+      ro.disconnect();
+      window.clearTimeout(t);
+    };
+  }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className={`rv-stories ${paused ? 'paused' : ''}`} role="dialog" aria-modal="true" aria-label={L('Разбор партий', 'Ойындарды талдау', 'Game review')}>
-      <div key={s.key + '-art'} className={`rv-st-art ${s.board ? 'board' : ''}`} aria-hidden>
+    <div ref={rootRef} className={`rv-stories ${paused ? 'paused' : ''}`} role="dialog" aria-modal="true" aria-label={L('Разбор партий', 'Ойындарды талдау', 'Game review')}>
+      <div key={s.key + '-art'} className={`rv-st-art ${s.board ? 'board' : ''}`} style={s.board && boardH ? { height: boardH } : undefined} aria-hidden>
         {s.board ?? <img src={s.art} alt="" onError={(e) => ((e.currentTarget as HTMLImageElement).style.opacity = '0')} />}
       </div>
       <span className="rv-st-shade" aria-hidden />
@@ -128,7 +157,7 @@ export function Stories({ data, single, period, onClose, onPage }: { data: Revie
           setPaused(false);
         }}
       />
-      <div key={s.key} className={`rv-st-body ${last ? 'final' : ''}`}>
+      <div key={s.key} ref={bodyRef} className={`rv-st-body ${last ? 'final' : ''}`}>
         {s.body}
       </div>
     </div>
