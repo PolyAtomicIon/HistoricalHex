@@ -47,7 +47,9 @@ const who = (p?: PlayerRef) => (p ? (p.me ? L('ты', 'сен', 'you') : p.name)
 /** Короткое название варианта: «город (11 точек)», «дорога к месту на 7 точек», «разбойник на холмы 8, украсть у Айгерим». */
 export function optionLabel(o?: DecisionOption): string {
   if (!o) return '';
-  const bank = o.bank?.length ? ` ${L('через обмен', 'айырбас арқылы', 'via trade')} ${o.bank.map((b) => `${b.giveCount} ${resName(b.give)} → ${resName(b.receive)}`).join(', ')}` : '';
+  const bank =
+    (o.bank?.length ? ` ${L('через обмен', 'айырбас арқылы', 'via trade')} ${o.bank.map((b) => `${b.giveCount} ${resName(b.give)} → ${resName(b.receive)}`).join(', ')}` : '') +
+    (o.trade ? `, ${L('выменяв у {p}: {g} → {r}', '{p}-мен айырбастап: {g} → {r}', 'trading with {p}: {g} → {r}', { p: o.trade.with.name, g: resList(o.trade.give), r: resList(o.trade.get) })}` : '');
   switch (o.code) {
     case 'city':
       return L('город', 'қала', 'city') + (o.spot ? ` (${pipsW(o.spot.pips)})` : '') + bank;
@@ -119,6 +121,8 @@ export function whyChip(w: WhyPart): string {
       return L(`отбрасывает на ${n}`, `${n} карта кейін`, `${n} cards back`);
     case 'risk':
       return L(`риск сброса (${n})`, `тастау қаупі (${n})`, `discard risk (${n})`);
+    case 'trade':
+      return L('обмен с игроком — может отказать', 'ойыншымен айырбас — бас тартуы мүмкін', 'player trade — may refuse');
   }
 }
 

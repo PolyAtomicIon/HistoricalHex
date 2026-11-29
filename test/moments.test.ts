@@ -366,3 +366,22 @@ describe('служебное', () => {
     expect(both.length).toBe(g1.length + tail.length + g2.length);
   });
 });
+
+import { tradeGive } from '../src/review/moments';
+import { COSTS as TRADE_COSTS, resourceMap as rm } from '../src/engine';
+
+describe('обмен с игроком как вариант', () => {
+  it('не хватает зерна на город — отдаём лишнее 1:1', () => {
+    const t = tradeGive(rm({ wood: 2, wheat: 1, ore: 3 }), TRADE_COSTS.city)!;
+    expect(t.n).toBe(1);
+    expect(t.get).toEqual({ wheat: 1 });
+    expect(t.give).toEqual({ wood: 1 });
+  });
+  it('не хватает трёх карт или нечего отдать — варианта нет', () => {
+    expect(tradeGive(rm({ ore: 1 }), TRADE_COSTS.city)).toBeNull();
+    expect(tradeGive(rm({ wheat: 2, ore: 2 }), TRADE_COSTS.city)).toBeNull();
+  });
+  it('хватает и так — обмен не нужен', () => {
+    expect(tradeGive(rm({ wheat: 2, ore: 3 }), TRADE_COSTS.city)).toBeNull();
+  });
+});

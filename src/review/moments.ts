@@ -162,6 +162,32 @@ export function affordPlan(hand: ResourceMap, cost: ResourceMap, ratios: Record<
   return steps;
 }
 
+/** Обмен с игроком 1:1: чего не хватает (до 2 карт) и что отдать из лишнего. null — не выходит. */
+export function tradeGive(hand: ResourceMap, cost: ResourceMap): { give: Partial<ResourceMap>; get: Partial<ResourceMap>; n: number } | null {
+  const get: Partial<ResourceMap> = {};
+  let n = 0;
+  for (const r of RESOURCES) {
+    const d = Math.max(0, cost[r] - hand[r]);
+    if (d) {
+      get[r] = d;
+      n += d;
+    }
+  }
+  if (!n || n > 2) return null;
+  const spare = RESOURCES.map((r) => [r, Math.max(0, hand[r] - cost[r])] as const)
+    .filter(([, k]) => k > 0)
+    .sort((a, b) => b[1] - a[1]);
+  const give: Partial<ResourceMap> = {};
+  let left = n;
+  for (const [r, k] of spare) {
+    const take = Math.min(k, left);
+    if (take) give[r] = take;
+    left -= take;
+    if (!left) break;
+  }
+  return left ? null : { give, get, n };
+}
+
 type Built = { owner: string; kind: 'settlement' | 'city' };
 
 export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, meSet: Set<string>, opts: MomentsOptions = {}): MomentsResult {
@@ -307,10 +333,34 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
   };
   /** Вариант с ценой: проверка «хватает ли», штрафы за обмен, откат от ближайшей стройки и риск сброса. force — вариант выбран мной (значит, хватало). */
   const priced = (c: MainCtx, code: DecisionOption['code'], cost: ResourceMap, why: WhyPart[], extra: Partial<DecisionOption>, vpGain: number, force = false): DecisionOption | null => {
-    const plan = affordPlan(c.H, cost, c.ratios);
-    if (!plan && !force) return null;
+    let plan = affordPlan(c.H, cost, c.ratios);
+    // Банк не помогает — можно ли выменять недостающее у соперника, у которого это точно есть
+    let trade: DecisionOption['trade'] | undefined;
+    let tradeN = 0;
+    if (!plan && !force) {
+      // Обмен с игроком предлагаем только ради города или поселения: ради дороги/карты совет слишком шаткий
+      if (code !== 'city' && code !== 'settlement') return null;
+      const tg = tradeGive(c.H, cost);
+      if (!tg) return null;
+      const myVp = c.myVp;
+      const partner = opps
+        .filter((p) => {
+          const v = vpOf(p);
+          return v < T - 2 && !(p === topOpp() && v > myVp);
+        })
+        .filter((p) => RESOURCES.every((r) => hand(p).lo[r] >= (tg.get[r] ?? 0)))
+        .sort((a, b) => vpOf(a) - vpOf(b))[0];
+      if (!partner) return null;
+      trade = { with: ref(partner, true), give: compact(tg.give), get: compact(tg.get) };
+      tradeN = tg.n;
+      plan = [];
+    }
     const after = { ...c.H };
     let cards = c.cards;
+    if (trade)
+      for (const r of RESOURCES) {
+        after[r] += (trade.get[r] ?? 0) - (trade.give[r] ?? 0);
+      }
     for (const s of plan ?? []) {
       after[s.give] -= s.giveCount;
       after[s.receive] += 1;
@@ -322,6 +372,7 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
     }
     const out = [...why];
     if (c.myVp + vpGain >= T) out.push({ k: 'win', v: 100 });
+    if (tradeN) out.push({ k: 'trade', v: -(2 + 2 * tradeN), n: tradeN });
     const given = (plan ?? []).reduce((a, s) => a + s.giveCount, 0);
     if (given) out.push({ k: 'bank', v: -r1(given * 0.5), n: given });
     let back = 0;
@@ -337,7 +388,7 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
     if (back > 0) out.push({ k: 'progress', v: -back * CARD, n: back });
     const rk = risk(Math.max(0, cards));
     if (rk) out.push(rk);
-    return { code, cost: compact(cost), ...(plan?.length ? { bank: plan } : {}), ...extra, score: total(out), why: out };
+    return { code, cost: compact(cost), ...(plan?.length ? { bank: plan } : {}), ...(trade ? { trade } : {}), ...extra, score: total(out), why: out };
   };
   const cityOpt = (c: MainCtx, v: string, force = false) => {
     const s = spotInfo(v);
@@ -532,6 +583,11 @@ export function analyzeMoments(seg: LogLine[], board: Board, g: FinishedLike, me
       const later = rest.includes(best.code) || combo;
       if (later) {
         d.doneLater = true;
+        continue;
+      }
+      // Лучший вариант шёл через обмен с игроком, а я в этот ход предлагал обмены — пытался, бот отказал
+      if (best.trade && (cur?.offers ?? 0) > 0) {
+        d.tried = true;
         continue;
       }
       // Две дороги сравниваем, только если другая сразу давала «Самую длинную дорогу» (оценка «куда вести дорогу» грубая)
