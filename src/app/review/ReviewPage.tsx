@@ -152,6 +152,7 @@ export function AskAi({ ids, hasFull }: { ids: string[]; hasFull: boolean }) {
   const key = ids.join(',');
   // MD готовим заранее: «Поделиться» на iPhone работает только сразу по нажатию, без ожидания сети
   const [md, setMd] = useState<File | null>(null);
+  const mdText = useRef('');
   const csvWanted = useRef(0);
   const [csvBusy, setCsvBusy] = useState(false);
   const [hint, setHint] = useState('');
@@ -162,7 +163,10 @@ export function AskAi({ ids, hasFull }: { ids: string[]; hasFull: boolean }) {
   }, [key, hasFull, status]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!reviewFile) return;
-    if (reviewFile.format === 'md') setMd(new File([reviewFile.text], reviewFile.name, { type: 'text/markdown' }));
+    if (reviewFile.format === 'md') {
+      mdText.current = reviewFile.text;
+      setMd(new File([reviewFile.text], reviewFile.name, { type: 'text/markdown' }));
+    }
     else if (csvWanted.current && reviewFile.key >= csvWanted.current) {
       csvWanted.current = 0;
       setCsvBusy(false);
@@ -171,19 +175,36 @@ export function AskAi({ ids, hasFull }: { ids: string[]; hasFull: boolean }) {
   }, [reviewFile]);
   if (!hasFull) return null;
 
+  // Телефон с «Поделиться» файлами: только так файл попадает в приложение ChatGPT или Claude уже прикреплённым.
+  // Ссылка открывает чат лишь с текстом — прикрепить файл по ссылке нельзя ни там, ни там.
   const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
-  const canShare = !!md && !!nav.canShare?.({ files: [md] }) && matchMedia('(pointer: coarse)').matches;
+  const phone = typeof nav.canShare === 'function' && matchMedia('(pointer: coarse)').matches;
+  const canShare = phone && (!md || !!nav.canShare?.({ files: [md] }));
   const ask = L(
     'Разбери мои партии HistoricalHex по приложенному файлу: в нём задание, таблица партий и лог ходов.',
     'Қоса берілген файл бойынша HistoricalHex ойындарымды талда: онда тапсырма, ойындар кестесі және жүрістер журналы бар.',
     'Review my HistoricalHex games from the attached file: it has the task, a games table and the move log.',
   );
+  // Компьютер: файл скачивается и копируется целиком; в чате Cmd+V — длинная вставка сама становится файлом
   const openChat = (bot: 'chatgpt' | 'claude') => {
     if (!md) return;
     download(md);
-    const url = bot === 'chatgpt' ? `https://chatgpt.com/?q=${encodeURIComponent(ask)}` : `https://claude.ai/new?q=${encodeURIComponent(ask)}`;
-    window.open(url, '_blank', 'noopener');
-    setHint(L('Файл скачан. В чате прикрепи его — вопрос уже вписан.', 'Файл жүктелді. Чатта оны тірке — сұрақ жазылып тұр.', 'File downloaded. Attach it in the chat; the question is already typed.'));
+    let copied = false;
+    try {
+      void navigator.clipboard.writeText(`${ask}\n\n${mdText.current}`).catch(() =>
+        setHint(L('Файл скачан. В чате прикрепи его и отправь.', 'Файл жүктелді. Чатта оны тіркеп, жібер.', 'File downloaded. Attach it in the chat and send.')),
+      );
+      copied = true;
+    } catch {
+      /* буфер недоступен */
+    }
+    const url = bot === 'chatgpt' ? 'https://chatgpt.com/' : 'https://claude.ai/new';
+    window.open(copied ? url : `${url}?q=${encodeURIComponent(ask)}`, '_blank', 'noopener');
+    setHint(
+      copied
+        ? L('Всё скопировано: в чате нажми Cmd+V (Ctrl+V) — разбор прикрепится файлом, и отправь.', 'Бәрі көшірілді: чатта Cmd+V (Ctrl+V) бас — талдау файл болып тіркеледі, жібер.', 'Everything is copied: press Cmd+V (Ctrl+V) in the chat, it attaches as a file, then send.')
+        : L('Файл скачан. В чате прикрепи его — вопрос уже вписан.', 'Файл жүктелді. Чатта оны тірке — сұрақ жазылып тұр.', 'File downloaded. Attach it in the chat; the question is already typed.'),
+    );
   };
   const share = async () => {
     if (!md) return;
@@ -206,19 +227,23 @@ export function AskAi({ ids, hasFull }: { ids: string[]; hasFull: boolean }) {
         )}
       </p>
       {ids.length > 5 && <p className="rv-cap">{L('Много партий — файл большой, подойдёт не каждому чату.', 'Ойын көп — файл үлкен, кез келген чатқа сыймайды.', 'Many games make a big file that not every chat accepts.')}</p>}
-      {canShare && (
-        <button className="btn primary big wide" onClick={share}>
-          <Icon name="next" size={20} /> {L('Отправить в ИИ-чат', 'ЖИ-чатқа жіберу', 'Send to an AI chat')}
-        </button>
+      {canShare ? (
+        <>
+          <button className="btn primary big wide" onClick={share} disabled={!md}>
+            <Icon name="next" size={20} /> {md ? L('Отправить в ChatGPT или Claude', 'ChatGPT не Claude-қа жіберу', 'Send to ChatGPT or Claude') : wait}
+          </button>
+          <p className="rv-cap">{L('В списке выбери ChatGPT или Claude — файл прикрепится сам, вопрос уже вписан.', 'Тізімнен ChatGPT не Claude таңда — файл өзі тіркеледі, сұрақ жазылып тұр.', 'Pick ChatGPT or Claude in the list: the file attaches by itself and the question is already typed.')}</p>
+        </>
+      ) : (
+        <div className="rv-row2">
+          <button className="btn primary wide" onClick={() => openChat('chatgpt')} disabled={!md}>
+            {md ? 'ChatGPT' : wait}
+          </button>
+          <button className="btn primary wide" onClick={() => openChat('claude')} disabled={!md}>
+            {md ? 'Claude' : wait}
+          </button>
+        </div>
       )}
-      <div className="rv-row2">
-        <button className={`btn wide ${canShare ? '' : 'primary'}`} onClick={() => openChat('chatgpt')} disabled={!md}>
-          {md ? 'ChatGPT' : wait}
-        </button>
-        <button className={`btn wide ${canShare ? '' : 'primary'}`} onClick={() => openChat('claude')} disabled={!md}>
-          {md ? 'Claude' : wait}
-        </button>
-      </div>
       {hint && <p className="rv-cap">{hint}</p>}
       <div className="rv-row2">
         <button className="btn ghost wide" onClick={() => md && download(md)} disabled={!md}>
