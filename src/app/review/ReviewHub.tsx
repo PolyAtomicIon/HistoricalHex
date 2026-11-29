@@ -7,7 +7,7 @@ import { L } from '../../i18n/l';
 import type { ReviewGame, ReviewGameRow } from '../../review/types';
 import { haptic, sfx } from '../../fx';
 import { Icon } from '../icons';
-import { GameCard, ReviewPage } from './ReviewPage';
+import { AskAi, GameCard, ReviewPage } from './ReviewPage';
 import { Stories } from './Stories';
 import { fmtDay, gamesWord, winsWord } from './text';
 
@@ -171,6 +171,8 @@ export function ReviewHub({ onClose }: { onClose: () => void }) {
             </button>
           )}
         </div>
+
+        {data && data.games.length > 0 && <AskAi ids={ids} hasFull />}
 
         <section className="rv-sec">
           <span className="rv-lbl">{preset === 'pick' ? L('Все партии', 'Барлық ойын', 'All games') : L('Партии', 'Ойындар', 'Games')}</span>

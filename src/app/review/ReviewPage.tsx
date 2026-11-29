@@ -70,6 +70,8 @@ export function ReviewPage({ data, ids, period, onBack, onStories, onGame }: { d
         ))}
       </section>
 
+      <AskAi ids={ids} hasFull={data.games.length > 0} />
+
       <section className="rv-sec">
         <span className="rv-lbl">{tips.length > 1 ? L('Советы', 'Кеңестер', 'Tips') : L('Совет', 'Кеңес', 'Tip')}</span>
         {tips.map((t) => (
@@ -104,7 +106,6 @@ export function ReviewPage({ data, ids, period, onBack, onStories, onGame }: { d
         </div>
       </section>
 
-      <AskAi ids={ids} hasFull={data.games.length > 0} />
 
       <details className="rv-geek">
         <summary>{L('Для любителей цифр', 'Сан сүйетіндерге', 'For number lovers')}</summary>
@@ -146,7 +147,7 @@ export function GameCard({ row, game, onOpen, picked, onPick }: { row: ReviewGam
 }
 
 /** Файл для ИИ-чата: промпт тренера + таблица + лог. */
-function AskAi({ ids, hasFull }: { ids: string[]; hasFull: boolean }) {
+export function AskAi({ ids, hasFull }: { ids: string[]; hasFull: boolean }) {
   const { reviewFile, status } = useConn();
   const key = ids.join(',');
   // MD готовим заранее: «Поделиться» на iPhone работает только сразу по нажатию, без ожидания сети
@@ -196,7 +197,7 @@ function AskAi({ ids, hasFull }: { ids: string[]; hasFull: boolean }) {
 
   return (
     <section className="rv-sec rv-ai">
-      <span className="rv-lbl">{L('Спросить ИИ', 'ЖИ-дан сұрау', 'Ask an AI')}</span>
+      <span className="rv-lbl">{L('Разобрать с ИИ', 'ЖИ-мен талдау', 'Review with AI')}</span>
       <p>
         {L(
           'ChatGPT или Claude разберут каждую партию подробно. В файле уже есть все ходы и готовое задание для ИИ.',

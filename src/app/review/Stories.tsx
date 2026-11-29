@@ -360,9 +360,14 @@ function Final({ rules, onPage, onClose }: { rules: string[]; onPage: () => void
         <button className="btn primary big wide rv-gold-btn" onClick={onPage}>
           {L('Полный разбор', 'Толық талдау', 'Full review')}
         </button>
-        <button className="btn big wide" onClick={onClose}>
-          {L('Закрыть', 'Жабу', 'Close')}
-        </button>
+        <div className="rv-row2">
+          <button className="btn big wide" onClick={onPage}>
+            {L('Разобрать с ИИ', 'ЖИ-мен талдау', 'Review with AI')}
+          </button>
+          <button className="btn big wide" onClick={onClose}>
+            {L('Закрыть', 'Жабу', 'Close')}
+          </button>
+        </div>
       </div>
     </>
   );
