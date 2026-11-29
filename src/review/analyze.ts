@@ -4,6 +4,7 @@ import type { Board } from '../engine/board/generate';
 import { topologyFor } from '../engine/board/geometry';
 import { TERRAIN_RESOURCE } from '../engine/types';
 import { analyzeMoments, type MomentsOptions } from './moments';
+import { tableStats } from './table';
 import type { ReviewData, ReviewGame, ReviewGameRow, ReviewSummary, StrengthCode, TipCode, WhyCode } from './types';
 
 /** Строка лога: событие движка + время записи. */
@@ -259,9 +260,13 @@ export function analyzeGame(row: ReviewGameRow, g: FinishedLike, seg: LogLine[],
     if (offline) why.push('offline');
     if (row.top - row.vp <= 2) why.unshift('close');
   }
+  // Гонка очков всех игроков — для графика с подписями
+  const names = new Map(g.players.map((p) => [p.pid, p]));
+  const race = tableStats(seg).players.map((s) => ({ name: names.get(s.pid)?.name ?? '?', ...(s.pid === mePid ? { me: true } : {}), ...(names.get(s.pid)?.winner ? { winner: true } : {}), curve: s.curve }));
   return {
     ...row,
     rounds,
+    race,
     ...(setupPips !== undefined ? { setupPips, bestPips, setupNumbers, hasOreWheat } : {}),
     prod: myProd,
     topProd,

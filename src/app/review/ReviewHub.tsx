@@ -1,7 +1,7 @@
 // Хаб разбора с главного экрана: прогресс по неделям, период (эта неделя, прошлая, месяц, свой, выбрать партии),
 // партии одной строкой. Дальше — сторис и полный разбор.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { conn, useConn } from '../../client/conn';
 import { L } from '../../i18n/l';
 import type { ReviewGame, ReviewGameRow } from '../../review/types';
@@ -29,7 +29,7 @@ const dateInput = (t: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-export function ReviewHub({ onClose }: { onClose: () => void }) {
+export function ReviewHub({ onClose, openLatest }: { onClose: () => void; /** Сразу сторис только что сыгранной партии (кнопка «Мой разбор» в конце партии). */ openLatest?: boolean }) {
   const { status, reviewList, reviews } = useConn();
   const [preset, setPreset] = useState<Preset>('week');
   const now = Date.now();
@@ -53,6 +53,30 @@ export function ReviewHub({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     if (status === 'online') conn.send({ t: 'reviewList' });
   }, [status]);
+
+  // «Мой разбор» из конца партии: ждём свежую партию в списке, её разбор — и открываем сторис (закрыл — разбор по ходам)
+  const autoOpen = useRef(openLatest ? 'wait' : 'done');
+  const listAtOpen = useRef(reviewList); // список мог остаться с прошлого раза — ждём свежий ответ сервера
+  const fresh = reviewList?.[0] && Date.now() - reviewList[0].finishedAt < 20 * 60_000 && reviewList[0].full ? reviewList[0] : undefined;
+  useEffect(() => {
+    if (autoOpen.current === 'done' || !reviewList || reviewList === listAtOpen.current) return;
+    if (!fresh) {
+      autoOpen.current = 'done';
+      return;
+    }
+    const g = reviews?.[fresh.id]?.games[0];
+    if (autoOpen.current === 'wait') {
+      autoOpen.current = 'asked';
+      setGameRow(fresh);
+      setGameFrom('hub');
+      if (!g) conn.send({ t: 'review', ids: [fresh.id] });
+    }
+    if (g) {
+      autoOpen.current = 'done';
+      setSingle(g);
+      setView('stories');
+    }
+  }, [reviewList, reviews, fresh]);
 
   const rows = reviewList ?? [];
   const range = useMemo((): [number, number] => {

@@ -1,6 +1,7 @@
 // Связь с сервером: WebSocket с переподключением, состояние комнаты и события для анимаций.
 
 import type { ReviewData, ReviewGameRow } from '../review/types';
+import type { TableReview } from '../review/table';
 import { useSyncExternalStore } from 'react';
 import { tgInitData } from '../app/tg';
 import type { Action, GameEvent, HostAction, PlayerId } from '../engine';
@@ -81,6 +82,8 @@ export interface ConnState {
   /** Разборы по ключу «id,id,…» — период и отдельная партия не затирают друг друга. */
   reviews?: Record<string, ReviewData>;
   reviewFile?: { name: string; text: string; format: 'md' | 'csv'; key: number };
+  /** Итоги стола последней партии комнаты. */
+  table?: { pin: string; data: TableReview | null };
   /** Друзья со статусом (по запросу 'friends'). */
   friends?: FriendRow[];
   /** Друг зовёт в партию (всплывашка). */
@@ -210,6 +213,8 @@ class Connection {
         const prev = Object.entries(this.state.reviews ?? {}).filter(([k]) => k !== key).slice(-5);
         return this.patch({ review: { ids: m.ids, data: m.data }, reviews: Object.fromEntries([...prev, [key, m.data]]) });
       }
+      case 'tableReview':
+        return this.patch({ table: { pin: m.pin, data: m.data } });
       case 'reviewExport':
         return this.patch({ reviewFile: { name: m.name, text: m.text, format: m.format, key: Date.now() } });
       case 'invite':

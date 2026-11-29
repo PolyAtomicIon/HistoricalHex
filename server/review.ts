@@ -7,6 +7,7 @@ import { LORE_PACKS } from '../src/lore';
 import { analyzeGame, buildReview, dedupeLog, rowOf, segmentFor, type AnalyzeOptions, type LogLine } from '../src/review/analyze';
 import { exportCsv, exportMd, type ExportGame, type ExportLang } from '../src/review/export';
 import type { ReviewData, ReviewGame, ReviewGameRow } from '../src/review/types';
+import { lastFinishedSegment, tableReview, type TableReview } from '../src/review/table';
 import { historyOf, type FinishedGame } from './accounts';
 
 let dataDir = '';
@@ -120,4 +121,11 @@ export function reviewExport(pid: string, ids: string[], format: 'md' | 'csv', l
   const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Almaty' }).format(new Date());
   const name = `historicalhex-${items.length === 1 ? 'game' : `${items.length}-games`}-${day}.${format}`;
   return { name, text: format === 'md' ? exportMd(items, lang, eraName) : exportCsv(items, lang) };
+}
+
+/** Итоги стола последней законченной партии комнаты (только открытое — всем за столом и телевизору). */
+export function tableData(pin: string): TableReview | null {
+  const lines = readLog(pin);
+  const seg = lines && lastFinishedSegment(lines);
+  return seg ? tableReview(seg) : null;
 }

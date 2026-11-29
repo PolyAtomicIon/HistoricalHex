@@ -19,6 +19,7 @@ import type { T3 } from './learn/lang';
 import { FriendsStrip, LiveCount, LiveGames, ProfileSheet, RecentGames, ResumeGames, useFeed } from './Social';
 import { L } from '../i18n/l';
 import { ReviewEntry } from './review/ReviewEntry';
+import { takeReviewLatest } from './review/intent';
 
 const ReviewHub = lazy(() => import('./review/ReviewHub').then((m) => ({ default: m.ReviewHub })));
 
@@ -103,7 +104,8 @@ export function Home({ initialPin }: { initialPin?: string }) {
     conn.join(p.replace(/\D/g, ''), n);
   };
   const [scan, setScan] = useState(false);
-  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewLatest] = useState(takeReviewLatest);
+  const [reviewOpen, setReviewOpen] = useState(reviewLatest);
   // QR открыл Safari на iPhone, хотя игра установлена на главный экран: подсказать, как войти из приложения
   const safariInvite = !!startPin && iosBrowser();
   const create = () => {
@@ -381,7 +383,7 @@ export function Home({ initialPin }: { initialPin?: string }) {
       {learn.ui}
       {reviewOpen && (
         <Suspense fallback={null}>
-          <ReviewHub onClose={() => setReviewOpen(false)} />
+          <ReviewHub onClose={() => setReviewOpen(false)} openLatest={reviewLatest} />
         </Suspense>
       )}
     </main>

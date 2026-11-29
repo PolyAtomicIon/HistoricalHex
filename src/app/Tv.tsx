@@ -23,6 +23,7 @@ import { tvFeed, tvPhase, type FeedRes } from './tvFeed';
 import { tableHarvest } from './income';
 import type { PublicState, Resource } from '../engine';
 import { L } from '../i18n/l';
+import { TableResults } from './TableResults';
 
 
 /** Урожай стола: что в достатке / в дефиците и кто что получит на каждом числе. */
@@ -120,6 +121,8 @@ function Res({ list }: { list: FeedRes[] }) {
 
 export function Tv({ room, pack, screen = true }: { room: RoomView; pack: LorePack; screen?: boolean }) {
   const [panel, setPanel] = useState<null | 'host' | 'claim' | 'react'>(null);
+  // Итоги стола на весь экран, когда партия окончена; можно убрать и посмотреть на карту
+  const [finalShut, setFinalShut] = useState(false);
   // Зритель реагирует не чаще раза в 4 секунды (сервер тоже следит)
   const [coolUntil, setCoolUntil] = useState(0);
   const [, tick] = useState(0);
@@ -337,6 +340,19 @@ export function Tv({ room, pack, screen = true }: { room: RoomView; pack: LorePa
             </button>
           </div>
         )
+      )}
+
+      {pub.phase === 'finished' && !finalShut && (
+        <div className="tv-final" role="dialog" aria-label={L('Итоги стола', 'Үстел қорытындысы', 'Table results')}>
+          <div className="tv-final-in glass strong">
+            <button className="tv-final-x" onClick={() => setFinalShut(true)} aria-label={L('Показать карту', 'Картаны көрсету', 'Show the map')}>
+              <Icon name="map" size={22} />
+            </button>
+            <small className="faint">{L('Партия окончена', 'Ойын аяқталды', 'Game over')}</small>
+            <h2 className="display">{L('Победил {n}', '{n} жеңді', '{n} won', { n: pub.winner ? pub.players[pub.winner].name : '' })}</h2>
+            <TableResults pub={pub} big />
+          </div>
+        </div>
       )}
 
       <Sheet open={panel === 'react'} onClose={() => setPanel(null)} title={L('Реакция', 'Реакция', 'Reaction')} description={L('Её увидят игроки и зрители · раз в 4 секунды', 'Оны ойыншылар мен көрермендер көреді · 4 секундта бір рет', 'Players and viewers will see it · once every 4 seconds')}>

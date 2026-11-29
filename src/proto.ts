@@ -1,5 +1,6 @@
 // Протокол между клиентом (телефон / телевизор) и сервером HistoricalHex. JSON по WebSocket.
 import type { ReviewData, ReviewGameRow } from './review/types';
+import type { TableReview } from './review/table';
 
 import type { Action, BotLevel, GameEvent, HostAction, PlayerColor, PlayerId, PrivateView, PublicState } from './engine';
 import type { PlanStep } from './app/planner';
@@ -154,6 +155,7 @@ export type ClientMsg =
    * в лог партии для разбора; другим игрокам не уходит, ответа нет. Пустой список — план очищен.
    */
   | { t: 'plan'; steps: PlanStep[] }
+  | { t: 'tableReview' }
   | { t: 'ping' };
 
 export interface ProfileView {
@@ -208,6 +210,7 @@ export type ServerMsg =
   | { t: 'reviewList'; games: ReviewGameRow[] }
   | { t: 'review'; ids: string[]; data: ReviewData }
   | { t: 'reviewExport'; format: 'md' | 'csv'; name: string; text: string }
+  | { t: 'tableReview'; pin: string; data: TableReview | null }
   | { t: 'friends'; list: FriendRow[] }
   /** Друг зовёт в партию. */
   | { t: 'invite'; from: string; pin: string; era: string };

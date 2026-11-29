@@ -7,6 +7,7 @@ import { L } from '../../i18n/l';
 import type { Moment, MomentKind, ReviewData, ReviewGame, TipCode, WhyCode } from '../../review/types';
 import { momentText } from './momentText';
 import { StoryBoard } from './ReplayBoard';
+import { RACE_COLORS, RaceChart, type RaceLine } from './RaceChart';
 import { haptic, sfx } from '../../fx';
 import { eraCoverMd } from '../era';
 import { Icon } from '../icons';
@@ -287,11 +288,7 @@ function singleSlides(g: ReviewGame, onPage: () => void, onClose: () => void): S
         <>
           <span className="rv-st-lbl">{L('Гонка за очками', 'Ұпай жарысы', 'The race for points')}</span>
           <Race g={g} />
-          <p className="rv-st-text">
-            {g.won
-              ? L('Твоя линия — золотая. Ты шёл к победе с этого круга.', 'Сенің сызығың — алтын.', 'Your line is gold.')
-              : L('Твоя линия белая, победителя — синяя. Посмотри, где он ушёл вперёд.', 'Сенің сызығың — ақ, жеңімпаздікі — көк. Ол қай жерде озғанын қара.', 'Your line is white, the winner’s is blue. See where they pulled ahead.')}
-          </p>
+          <p className="rv-st-text">{raceText(g)}</p>
         </>
       ),
     });
@@ -633,28 +630,28 @@ function Confetti({ n = 56 }: { n?: number }) {
 }
 
 /** Кривая очков по кругам: рисуется слева направо. */
-export function Race({ g, h = 180 }: { g: ReviewGame; h?: number }) {
-  const W = 320;
-  const pad = 22;
-  const last = g.curve[g.curve.length - 1]?.[0] || 1;
-  const mx = Math.max(10, g.top, ...g.curve.map((c) => Math.max(c[1], c[2])));
-  const x = (r: number) => pad + ((W - pad - 6) * r) / last;
-  const y = (v: number) => 8 + (h - 30) * (1 - v / mx);
-  const path = (k: 1 | 2) => g.curve.map((c, j) => `${j ? 'L' : 'M'}${x(c[0]).toFixed(1)},${y(c[k]).toFixed(1)}`).join('');
-  return (
-    <svg className="rv-race" viewBox={`0 0 ${W} ${h}`} role="img" aria-label={L('Очки по кругам', 'Айналым бойынша ұпай', 'Points by round')}>
-      {[0, 5, 10].map((v) => (
-        <g key={v}>
-          <line x1={pad} x2={W - 6} y1={y(v)} y2={y(v)} className="grid" />
-          <text x={pad - 6} y={y(v) + 4} textAnchor="end">
-            {v}
-          </text>
-        </g>
-      ))}
-      {!g.won && <path d={path(2)} className="win" pathLength={1} />}
-      <path d={path(1)} className={g.won ? 'me gold' : 'me'} pathLength={1} />
-    </svg>
-  );
+/** Гонка очков партии: все игроки, если в разборе есть race; иначе (старый ответ сервера) — я и победитель. */
+export function Race({ g, h = 190 }: { g: ReviewGame; h?: number }) {
+  let opp = 0;
+  const lines: RaceLine[] = g.race?.length
+    ? g.race.map((p) => ({ ...p, color: p.me ? '#f2b544' : RACE_COLORS[opp++ % RACE_COLORS.length] }))
+    : [
+        { name: L('Ты', 'Сен', 'You'), me: true, winner: g.won, color: '#f2b544', curve: g.curve.map((c) => c[1]) },
+        ...(g.won ? [] : [{ name: L('Победитель', 'Жеңімпаз', 'Winner'), winner: true, color: RACE_COLORS[0], curve: g.curve.map((c) => c[2]) }]),
+      ];
+  return <RaceChart lines={lines} goal={Math.max(10, g.top)} h={h} />;
+}
+
+/** Подпись к гонке: где победитель ушёл вперёд и где я стоял. */
+function raceText(g: ReviewGame): string {
+  const ahead = g.turning?.find((t) => t.code === 'ahead');
+  const stall = g.turning?.find((t) => t.code === 'stall');
+  const parts: string[] = [];
+  if (g.won) parts.push(L('Твоя линия — золотая, ты первым дошёл до {n}.', 'Сенің сызығың — алтын, {n} ұпайға бірінші жеттің.', 'Your line is gold: you reached {n} first.', { n: g.top }));
+  else if (ahead && ahead.code === 'ahead') parts.push(L('Твоя линия — золотая. {p} ушёл вперёд на {r}-м круге и больше не отдал лидерство.', 'Сенің сызығың — алтын. {p} {r}-айналымда озып, көшбасшылықты бермеді.', 'Your line is gold. {p} took the lead in round {r} and never gave it back.', { p: ahead.by.name, r: ahead.round }));
+  else parts.push(L('Твоя линия — золотая. Пунктир — цель партии.', 'Сенің сызығың — алтын. Пунктир — ойын мақсаты.', 'Your line is gold. The dashed line is the goal.'));
+  if (stall && stall.code === 'stall' && stall.rounds >= 4 && !g.won) parts.push(L('Ровный участок — {r} без новых очков.', 'Түзу бөлік — {r} жаңа ұпайсыз.', 'The flat stretch: {r} with no new points.', { r: L(`${stall.rounds} ${stall.rounds % 10 === 1 && stall.rounds % 100 !== 11 ? 'круг' : stall.rounds % 10 >= 2 && stall.rounds % 10 <= 4 && (stall.rounds % 100 < 12 || stall.rounds % 100 > 14) ? 'круга' : 'кругов'}`, `${stall.rounds} айналым`, `${stall.rounds} rounds`) }));
+  return parts.join(' ');
 }
 
 function mostEra(eras: string[]): string {

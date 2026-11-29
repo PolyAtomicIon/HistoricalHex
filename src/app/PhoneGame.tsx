@@ -41,6 +41,8 @@ import { ResIcon } from './ResIcon';
 import { threatInfo, useAttacking, useGameFx } from './useGameFx';
 import { GameBoard, chose3d, useBoardMode, MODE_LABEL } from './GameBoard';
 import type { PlanStep } from './planner';
+import { TableResults } from './TableResults';
+import { askReviewLatest } from './review/intent';
 import { awardsOf } from './awards';
 import { incomeByNumber } from './income';
 import { ArmyRace, MarketTab, NumbersTab } from './TableInfo';
@@ -2636,7 +2638,20 @@ function Finished({ pub, me, pack }: { pub: PublicState; me: PlayerId; pack: Lor
             </li>
           ))}
         </ol>
-        <button className="btn primary wide fin-home" onClick={() => conn.forget()}>
+        {pub.players[me] && (
+          <button
+            className="btn primary big wide fin-review"
+            onClick={() => {
+              haptic('tap');
+              askReviewLatest();
+              conn.forget();
+            }}
+          >
+            <Icon name="stats" size={20} /> {L('Мой разбор партии', 'Ойынымды талдау', 'Review my game')}
+          </button>
+        )}
+        <TableResults pub={pub} me={me} />
+        <button className="btn wide fin-home" onClick={() => conn.forget()}>
           {L('На главную', 'Басты бетке', 'Home')}
         </button>
       </div>

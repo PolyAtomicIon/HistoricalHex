@@ -59,6 +59,8 @@ export interface ReviewGame extends ReviewGameRow {
   offline: boolean;
   /** Очки по кругам: [круг, я, победитель]. */
   curve: [number, number, number][];
+  /** Очки всех игроков по кругам (индекс — круг, 0 — после расстановки). */
+  race?: { name: string; me?: boolean; winner?: boolean; curve: number[] }[];
   why: WhyCode[];
   /** Ключевые моменты партии: ошибки, упущенное и удачные ходы (нужна доска; иначе поля нет). */
   moments?: Moment[];

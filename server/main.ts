@@ -12,7 +12,7 @@ import { cryptoRng, victoryPoints } from '../src/engine';
 import type { Client, SavedRoom } from './room';
 import { Room, randomOrg } from './room';
 import { TgBot } from './tgbot';
-import { initReview, reviewData, reviewExport, reviewList } from './review';
+import { initReview, reviewData, reviewExport, reviewList, tableData } from './review';
 import { snapLine } from '../src/review/moments';
 import { addSubscription, hasPush, initPush, removeSubscriptions, sendPush, vapidPublicKey } from './push';
 import { DEFAULT_NAME, devicesOf, findProfile, renameDefaultProfiles, getProfileById, recentGames, setFriend, ipHash, logEvent, leaderboard, openAccounts, profileByPortal, profileByTg, profileOf, runAiLeague, recordGame, renameProfile, signInPortal, signInTelegram, verifyMiniApp, verifyPortalTicket, verifyWidget, view } from './accounts';
@@ -570,6 +570,10 @@ wss.on('connection', (ws: WebSocket, req) => {
       case 'react':
         r.react(me, String(msg.emoji ?? ''), r.isSeated(me) ? undefined : findProfile(me)?.name);
         return;
+      case 'tableReview':
+        // сначала дописываем хвост журнала: партия могла закончиться только что
+        appendLog(r);
+        return send({ t: 'tableReview', pin: r.pin, data: tableData(r.pin) });
       case 'plan': {
         // План из планировщика хода: только в файл лога (и только когда изменился); никому не уходит, ответа нет
         const line = r.setPlan(me, msg.steps);
