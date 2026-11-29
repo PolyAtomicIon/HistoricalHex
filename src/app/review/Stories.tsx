@@ -1,10 +1,10 @@
-// Разбор как сторис: полоски сверху, тап справа — дальше, слева — назад, удержание — пауза.
-// Каждый слайд — одна мысль и одна картинка. В конце — чек-лист и кнопка полного разбора.
+// Разбор как сторис: полоски сверху, тап справа — дальше, слева — назад, удержание — пауза, смахнуть вниз — закрыть.
+// У каждого слайда своя картина (сгенерирована в стиле игры), ведущий-наставник, счётчики, конфетти, звук и вибрация.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { L } from '../../i18n/l';
-import type { ReviewData, ReviewGame } from '../../review/types';
+import type { ReviewData, ReviewGame, TipCode, WhyCode } from '../../review/types';
 import { haptic, sfx } from '../../fx';
 import { eraCoverMd } from '../era';
 import { Icon } from '../icons';
@@ -13,11 +13,19 @@ import { gamesWord, placeText, pointsWord, strengthText, tipForGame, tipText, wh
 
 interface Slide {
   key: string;
-  bg?: string;
+  /** Картина слайда (верхняя часть экрана). */
+  art: string;
   body: ReactNode;
+  /** Звук и вибрация при появлении. */
+  enter?: () => void;
 }
 
-const DURATION = 7000;
+const DURATION = 7500;
+const BASE = import.meta.env.BASE_URL;
+const ART = (k: string) => `${BASE}review/st-${k}.webp`;
+const MENTOR = `${BASE}review/mentor.webp`;
+const TIP_ART: Record<TipCode, string> = { start: 'start', city: 'city', roads: 'roads', trade: 'trade', discard: 'discard', robber: 'robber', army: 'army', keep: 'keep' };
+const WHY_ART: Partial<Record<WhyCode, string>> = { weakStart: 'start', noCity: 'city', lateCity: 'city', roads: 'roads', lowProd: 'trade', robbed: 'robber', discards: 'discard', close: 'keep', offline: 'keep' };
 
 export function Stories({ data, single, period, onClose, onPage }: { data: ReviewData; single?: ReviewGame; period?: string; onClose: () => void; onPage: () => void }) {
   const slides = useMemo(() => (single ? singleSlides(single, onPage, onClose) : setSlides(data, period, onPage, onClose)), [data, single, period]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -27,10 +35,17 @@ export function Stories({ data, single, period, onClose, onPage }: { data: Revie
   const last = i === slides.length - 1;
   const down = useRef<{ t: number; x: number; y: number } | null>(null);
 
-  // таймер слайда (последний слайд не листается сам)
+  // картины грузим заранее, чтобы слайды не мигали пустотой
+  useEffect(() => {
+    for (const s of slides) new Image().src = s.art;
+  }, [slides]);
+
   useEffect(() => {
     setElapsed(0);
-  }, [i]);
+    slides[i]?.enter?.();
+  }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // таймер слайда (последний слайд не листается сам)
   useEffect(() => {
     if (paused || last) return;
     let raf = 0;
@@ -53,10 +68,7 @@ export function Stories({ data, single, period, onClose, onPage }: { data: Revie
 
   const go = (d: number) => {
     const n = Math.max(0, Math.min(slides.length - 1, i + d));
-    if (n !== i) {
-      sfx.play('tick');
-      haptic('tap');
-    }
+    if (n !== i) haptic('tap');
     setI(n);
   };
   useEffect(() => {
@@ -70,13 +82,13 @@ export function Stories({ data, single, period, onClose, onPage }: { data: Revie
   });
 
   const s = slides[i];
-  // Слайд без своей картины — та же эпоха, но приглушённо, чтобы фон был «игровым», а не пустым
-  const fallback = useMemo(() => eraCoverMd(single?.era ?? mostEra([...data.games, ...data.short].map((g) => g.era))), [data, single]);
-  const bg = s.bg ?? fallback;
   return (
-    <div className="rv-stories" role="dialog" aria-modal="true" aria-label={L('Разбор партий', 'Ойындарды талдау', 'Game review')}>
-      <span key={bg + (s.bg ? '' : 'dim')} className={`rv-st-bg ${s.bg ? '' : 'dim'}`} style={{ backgroundImage: `url(${bg})` }} aria-hidden />
+    <div className={`rv-stories ${paused ? 'paused' : ''}`} role="dialog" aria-modal="true" aria-label={L('Разбор партий', 'Ойындарды талдау', 'Game review')}>
+      <div key={s.key + '-art'} className="rv-st-art" aria-hidden>
+        <img src={s.art} alt="" onError={(e) => ((e.currentTarget as HTMLImageElement).style.opacity = '0')} />
+      </div>
       <span className="rv-st-shade" aria-hidden />
+      <Sparkles key={s.key + '-sp'} />
       <div className="rv-st-bars" aria-hidden>
         {slides.map((x, k) => (
           <i key={x.key}>
@@ -116,40 +128,58 @@ export function Stories({ data, single, period, onClose, onPage }: { data: Revie
   );
 }
 
+// ───────────────────────── слайды разбора за период ─────────────────────────
+
 function setSlides(data: ReviewData, period: string | undefined, onPage: () => void, onClose: () => void): Slide[] {
   const s = data.summary;
   const all = [...data.games, ...data.short].sort((a, b) => a.finishedAt - b.finishedAt);
   const era = mostEra(all.map((g) => g.era));
+  const shown = all.slice(-100);
+  // гексов много — мельче, чтобы все партии поместились и золото совпало с числом побед
+  const hex = shown.length > 60 ? 15 : shown.length > 36 ? 19 : 24;
   const out: Slide[] = [];
   out.push({
     key: 'intro',
-    bg: eraCoverMd(era),
+    art: ART('intro'),
+    enter: () => {
+      sfx.play('whoosh');
+      // монетка на каждую победу — по мере того как вспыхивают золотые гексы
+      shown.forEach((g, k) => g.won && sfx.play('coin', { delay: 0.5 + Math.min(k * 0.03, 1.8), count: k }));
+    },
     body: (
       <>
         <span className="rv-st-lbl">{period ?? L('Твой разбор', 'Сенің талдауың', 'Your review')}</span>
-        <h2 className="rv-st-big">{gamesWord(s.n)}</h2>
-        <HexStrip rows={all.slice(-40)} size={26} animate />
-        <p className="rv-st-text">
-          {s.wins
-            ? L('{w} — золотые гексы. Посмотрим, что помогает выигрывать и что мешает.', '{w} — алтын гекстер. Жеңуге не көмектесетінін және не кедергі екенін көрейік.', '{w}: the golden hexes. Let’s see what helps you win and what gets in the way.', { w: winsWord(s.wins) })
-            : L('Побед пока нет. Посмотрим, что мешает.', 'Әзірге жеңіс жоқ. Не кедергі екенін көрейік.', 'No wins yet. Let’s see what gets in the way.')}
-        </p>
+        <h2 className="rv-st-huge">
+          <CountUp to={s.n} />
+          <small>{gamesWord(s.n).replace(/^\d+\s*/, '')}</small>
+        </h2>
+        <HexStrip rows={shown} size={hex} animate />
+        <Mentor
+          text={
+            s.wins
+              ? L('{w} — это золото. Давай посмотрим, что помогает побеждать.', '{w} — бұл алтын. Жеңуге не көмектесетінін көрейік.', '{w}: that’s the gold. Let’s see what helps you win.', { w: winsWord(s.wins) })
+              : L('Побед пока нет. Разберёмся, что мешает.', 'Әзірге жеңіс жоқ. Не кедергі екенін анықтайық.', 'No wins yet. Let’s find what’s in the way.')
+          }
+        />
       </>
     ),
   });
   if (s.strengths.length) {
     out.push({
       key: 'strength',
+      art: ART('strength'),
+      enter: () => {
+        sfx.play('chime');
+        haptic('success');
+      },
       body: (
         <>
-          <span className="rv-st-lbl">{L('Что у тебя получается', 'Саған не жақсы шығады', 'What you do well')}</span>
-          <div className="rv-st-crown">
-            <Icon name="crown" size={56} />
-          </div>
-          {s.strengths.map((c) => (
-            <h2 key={c} className="rv-st-title">
-              {strengthText(c)}
-            </h2>
+          <span className="rv-st-lbl gold">{L('Что у тебя получается', 'Саған не жақсы шығады', 'What you do well')}</span>
+          {s.strengths.map((c, k) => (
+            <div key={c} className="rv-st-badge" style={{ animationDelay: `${300 + k * 220}ms` }}>
+              <Icon name="crown" size={22} />
+              <span>{strengthText(c)}</span>
+            </div>
           ))}
         </>
       ),
@@ -161,47 +191,75 @@ function setSlides(data: ReviewData, period: string | undefined, onPage: () => v
     const t = tipText(c, s);
     out.push({
       key: `tip-${c}`,
+      art: ART(TIP_ART[c]),
+      enter: () => sfx.play('pop'),
       body: (
         <>
           <span className="rv-st-lbl">{L('Совет {k} из {n}', '{n} кеңестің {k}-сі', 'Tip {k} of {n}', { k: k + 1, n: s.tips.length })}</span>
+          <Words text={t.title} />
           <TipArt code={c} era={era} numbers={lowNums} />
-          <h2 className="rv-st-title">{t.title}</h2>
           <p className="rv-st-text">{t.text}</p>
         </>
       ),
     });
   });
   // Лучший момент: последняя победа; иначе — самое близкое поражение
-  const wins = data.games.filter((g) => g.won);
+  const wins = data.games.filter((g) => g.won).sort((a, b) => b.finishedAt - a.finishedAt);
   const moment = wins[0] ?? [...data.games].sort((a, b) => a.top - a.vp - (b.top - b.vp) || b.finishedAt - a.finishedAt)[0];
   if (moment) {
     out.push({
       key: 'moment',
-      bg: eraCoverMd(moment.era),
+      art: moment.won ? ART('best') : eraCoverMd(moment.era),
+      enter: () => {
+        if (moment.won) {
+          sfx.play('fanfare');
+          haptic('success');
+        } else sfx.play('tudum');
+      },
       body: (
         <>
-          <span className="rv-st-lbl">{moment.won ? L('Лучшая партия', 'Ең жақсы ойын', 'Best game') : L('Ближе всего к победе', 'Жеңіске ең жақын', 'Closest to a win')}</span>
-          <EraPic era={moment.era} place={moment.place} size={96} />
-          <h2 className="rv-st-title">{whyText(moment.why[0] ?? (moment.won ? 'win' : 'close'), moment)}</h2>
+          {moment.won && <Confetti />}
+          <span className="rv-st-lbl gold">{moment.won ? L('Лучшая партия', 'Ең жақсы ойын', 'Best game') : L('Ближе всего к победе', 'Жеңіске ең жақын', 'Closest to a win')}</span>
+          <div className="rv-st-medal">
+            <EraPic era={moment.era} place={moment.place} size={104} />
+          </div>
+          <Words text={whyText(moment.why[0] ?? (moment.won ? 'win' : 'close'), moment)} />
           <PointsHex vp={moment.vp} top={moment.top} won={moment.won} />
           <p className="rv-st-text">{L('против {o}', '{o} қарсы', 'against {o}', { o: moment.opponents.map((o) => o.name).join(L(' и ', ' және ', ' and ')) })}</p>
         </>
       ),
     });
   }
-  out.push({ key: 'final', body: <Final rules={s.tips.map((c) => tipText(c, s).rule)} onPage={onPage} onClose={onClose} /> });
+  out.push({
+    key: 'final',
+    art: ART('final'),
+    enter: () => sfx.play('chime'),
+    body: <Final rules={s.tips.map((c) => tipText(c, s).rule)} onPage={onPage} onClose={onClose} />,
+  });
   return out;
 }
+
+// ───────────────────────── слайды одной партии ─────────────────────────
 
 function singleSlides(g: ReviewGame, onPage: () => void, onClose: () => void): Slide[] {
   const out: Slide[] = [];
   const opp = g.opponents.map((o) => o.name).join(L(' и ', ' және ', ' and '));
   out.push({
     key: 'intro',
-    bg: eraCoverMd(g.era),
+    art: g.won ? ART('best') : eraCoverMd(g.era),
+    enter: () => {
+      if (g.won) {
+        sfx.play('fanfare');
+        haptic('success');
+      } else sfx.play('whoosh');
+    },
     body: (
       <>
+        {g.won && <Confetti />}
         <span className="rv-st-lbl">{L('Против {o}', '{o} қарсы', 'Against {o}', { o: opp })}</span>
+        <div className="rv-st-medal">
+          <EraPic era={g.era} place={g.place} size={96} />
+        </div>
         <h2 className="rv-st-big">{placeText(g.place)}</h2>
         <PointsHex vp={g.vp} top={g.top} won={g.won} />
         <p className="rv-st-text">
@@ -215,6 +273,8 @@ function singleSlides(g: ReviewGame, onPage: () => void, onClose: () => void): S
   if (g.curve.length > 2) {
     out.push({
       key: 'race',
+      art: ART('intro'),
+      enter: () => sfx.play('whoosh'),
       body: (
         <>
           <span className="rv-st-lbl">{L('Гонка за очками', 'Ұпай жарысы', 'The race for points')}</span>
@@ -232,12 +292,16 @@ function singleSlides(g: ReviewGame, onPage: () => void, onClose: () => void): S
   if (why.length) {
     out.push({
       key: 'why',
+      art: ART(WHY_ART[why[0]] ?? 'keep'),
+      enter: () => sfx.play('tudum'),
       body: (
         <>
           <span className="rv-st-lbl">{L('Что решило партию', 'Ойынды не шешті', 'What decided it')}</span>
           <ul className="rv-st-why">
-            {why.slice(0, 3).map((w) => (
-              <li key={w}>{whyText(w, g)}</li>
+            {why.slice(0, 3).map((w, k) => (
+              <li key={w} style={{ animationDelay: `${250 + k * 180}ms` }}>
+                {whyText(w, g)}
+              </li>
             ))}
           </ul>
         </>
@@ -248,33 +312,52 @@ function singleSlides(g: ReviewGame, onPage: () => void, onClose: () => void): S
   const t = tipText(tip);
   out.push({
     key: 'tip',
+    art: ART(TIP_ART[tip]),
+    enter: () => sfx.play('pop'),
     body: (
       <>
         <span className="rv-st-lbl">{L('Совет на следующую', 'Келесіге кеңес', 'Tip for next time')}</span>
+        <Words text={t.title} />
         <TipArt code={tip} era={g.era} numbers={g.setupNumbers} />
-        <h2 className="rv-st-title">{t.title}</h2>
         <p className="rv-st-text">{t.text}</p>
       </>
     ),
   });
-  out.push({ key: 'final', body: <Final rules={[t.rule]} onPage={onPage} onClose={onClose} /> });
+  out.push({ key: 'final', art: ART('final'), enter: () => sfx.play('chime'), body: <Final rules={[t.rule]} onPage={onPage} onClose={onClose} /> });
   return out;
 }
 
+// ───────────────────────── детали ─────────────────────────
+
 function Final({ rules, onPage, onClose }: { rules: string[]; onPage: () => void; onClose: () => void }) {
+  const [done, setDone] = useState<Set<number>>(new Set());
   return (
     <>
-      <span className="rv-st-lbl">{L('Перед следующей партией', 'Келесі ойын алдында', 'Before your next game')}</span>
+      <Mentor text={L('Три правила на следующую партию. Отметь, что запомнил.', 'Келесі ойынға ережелер. Есіңе сақтағанын белгіле.', 'Rules for your next game. Tick what you’ll remember.')} />
       <ul className="rv-st-rules">
-        {rules.map((r) => (
-          <li key={r}>
-            <i />
-            {r}
+        {rules.map((r, k) => (
+          <li key={r} style={{ animationDelay: `${350 + k * 160}ms` }}>
+            <button
+              className={done.has(k) ? 'on' : ''}
+              onClick={() => {
+                haptic('tap');
+                sfx.play(done.has(k) ? 'tick' : 'coin', { count: done.size });
+                setDone((d) => {
+                  const n = new Set(d);
+                  if (n.has(k)) n.delete(k);
+                  else n.add(k);
+                  return n;
+                });
+              }}
+            >
+              <i />
+              {r}
+            </button>
           </li>
         ))}
       </ul>
       <div className="rv-st-actions">
-        <button className="btn primary big wide" onClick={onPage}>
+        <button className="btn primary big wide rv-gold-btn" onClick={onPage}>
           {L('Полный разбор', 'Толық талдау', 'Full review')}
         </button>
         <button className="btn big wide" onClick={onClose}>
@@ -282,6 +365,101 @@ function Final({ rules, onPage, onClose }: { rules: string[]; onPage: () => void
         </button>
       </div>
     </>
+  );
+}
+
+/** Ведущий: наставник выезжает снизу и говорит одну фразу. */
+function Mentor({ text }: { text: string }) {
+  return (
+    <div className="rv-mentor">
+      <img src={MENTOR} alt="" />
+      <p>{text}</p>
+    </div>
+  );
+}
+
+/** Заголовок появляется по словам. */
+function Words({ text }: { text: string }) {
+  return (
+    <h2 className="rv-st-title rv-words" aria-label={text}>
+      {text.split(' ').map((w, k) => (
+        <span key={k} aria-hidden style={{ animationDelay: `${120 + k * 70}ms` }}>
+          {w}{' '}
+        </span>
+      ))}
+    </h2>
+  );
+}
+
+/** Число набегает от нуля. */
+function CountUp({ to, ms = 1100 }: { to: number; ms?: number }) {
+  const [v, setV] = useState(0);
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return setV(to);
+    let raf = 0;
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / ms);
+      setV(Math.round(to * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [to, ms]);
+  return <span>{v}</span>;
+}
+
+// Детерминированный «случай» для частиц: одинаковая картинка при перерисовке
+const rnd = (k: number) => {
+  const x = Math.sin(k * 999.13) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+/** Золотые искры, медленно всплывающие над картиной. */
+function Sparkles({ n = 18 }: { n?: number }) {
+  return (
+    <div className="rv-sparks" aria-hidden>
+      {Array.from({ length: n }, (_, k) => (
+        <i
+          key={k}
+          style={
+            {
+              left: `${rnd(k) * 100}%`,
+              top: `${10 + rnd(k + 50) * 55}%`,
+              width: `${3 + rnd(k + 9) * 5}px`,
+              height: `${3 + rnd(k + 9) * 5}px`,
+              animationDelay: `${rnd(k + 3) * 4}s`,
+              animationDuration: `${4 + rnd(k + 7) * 4}s`,
+            } as CSSProperties
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Конфетти из центра: золото, красный, белый, зелёный. */
+function Confetti({ n = 56 }: { n?: number }) {
+  const colors = ['#f2b544', '#f2b544', '#d94841', '#f6f3ec', '#58b46b', '#6f9bff'];
+  return (
+    <div className="rv-confetti" aria-hidden>
+      {Array.from({ length: n }, (_, k) => (
+        <i
+          key={k}
+          style={
+            {
+              background: colors[k % colors.length],
+              ['--x' as string]: `${(rnd(k) - 0.5) * 420}px`,
+              ['--y' as string]: `${-220 - rnd(k + 1) * 260}px`,
+              ['--r' as string]: `${(rnd(k + 2) - 0.5) * 1080}deg`,
+              animationDelay: `${rnd(k + 3) * 0.25}s`,
+              width: `${6 + rnd(k + 4) * 6}px`,
+              height: `${10 + rnd(k + 5) * 8}px`,
+            } as CSSProperties
+          }
+        />
+      ))}
+    </div>
   );
 }
 

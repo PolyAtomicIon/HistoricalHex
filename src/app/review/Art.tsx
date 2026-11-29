@@ -21,7 +21,7 @@ export function HexStrip({ rows, size = 20, animate }: { rows: Pick<ReviewGameRo
   return (
     <span className={`rv-strip ${animate ? 'pop' : ''}`}>
       {rows.map((r, i) => (
-        <i key={r.id} className={r.won ? 'w' : ''} style={{ width: size, height: size * 1.14, animationDelay: `${Math.min(i * 40, 1400)}ms` }} />
+        <i key={r.id} className={r.won ? 'w' : ''} style={{ width: size, height: size * 1.14, animationDelay: `${Math.min(i * 30, 1800)}ms` }} />
       ))}
     </span>
   );
@@ -57,23 +57,17 @@ const res = (era: string, r: string) => eraIcon(era, `res-${r}`);
 export function TipArt({ code, era, numbers }: { code: TipCode; era: string; numbers?: number[] }) {
   switch (code) {
     case 'start': {
-      const mine = (numbers?.length ? numbers : [4, 11, 3]).filter((n) => n !== 6 && n !== 8).slice(0, 3);
-      const show = mine.length >= 2 ? mine : [4, 11, 3];
+      // Твои частые числа переворачиваются в 6, 8, 5 — как фишки на поле
+      const mine = (numbers?.length ? numbers : []).filter((n) => ![5, 6, 8, 9].includes(n)).slice(0, 3);
+      const was = mine.length >= 3 ? mine : [...mine, 4, 11, 3].slice(0, 3);
       return (
-        <div className="rv-art rv-art-start">
-          <div className="row was">
-            {show.map((n, i) => (
-              <NumToken key={i} n={n} style={{ animationDelay: `${i * 90}ms` }} />
-            ))}
-          </div>
-          <span className="arrow" aria-hidden>
-            ↓
-          </span>
-          <div className="row now">
-            {[6, 8, 5].map((n, i) => (
-              <NumToken key={i} n={n} size={54} style={{ animationDelay: `${600 + i * 120}ms` }} />
-            ))}
-          </div>
+        <div className="rv-art rv-art-flip">
+          {[6, 8, 5].map((n, i) => (
+            <span key={i} className="rv-flip" style={{ animationDelay: `${700 + i * 180}ms` }}>
+              <NumToken n={was[i]} size={58} style={{}} />
+              <NumToken n={n} size={58} style={{}} />
+            </span>
+          ))}
         </div>
       );
     }
