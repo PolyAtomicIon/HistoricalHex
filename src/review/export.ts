@@ -53,6 +53,8 @@ const TX = {
 ФОРМАТ — ГЛАВНОЕ:
 - Ответ — инфографика, а не полотно текста. Сначала визуал, потом пара слов.
 - Используй всё, что умеешь показывать: карточки с крупными цифрами, горизонтальные бар-чарты, сравнительные таблицы, цветовые метки (зелёный — хорошо, жёлтый — так себе, красный — плохо). Если умеешь строить графики или делать интерактивную страницу (артефакт, canvas, дашборд) — сделай.
+- Оформление в стиле игры HistoricalHex: фон тёмно-синий #07131d, карточки #121a24, текст кремовый #f6f3ec, акцент и победы — золотой #f2b544, проблемы — терракотовый #d94841, хорошо — зелёный #58b46b. Шрифты: заголовки Unbounded, текст Manrope (Google Fonts). Логотип игры вверху: https://bekzaty.abmco.kz/catan/icons/icon-512.png
+- Никаких цветных полосок и цветных обводок у карточек (ни сверху, ни сбоку). Цвет — только у цифр, точек-меток и столбиков графиков; карточки — ровный фон без рамок.
 - На каждый пункт не больше двух коротких предложений. Без вступлений, без общих слов, без «важно отметить». Только цифры из данных и конкретные действия.
 
 СТРУКТУРА:
@@ -110,6 +112,8 @@ HISTORICALHEX ЕРЕЖЕЛЕРІ:
 ФОРМАТ — ЕҢ МАҢЫЗДЫСЫ:
 - Жауап — ұзын мәтін емес, инфографика. Алдымен визуал, сосын бір-екі сөз.
 - Көрсете алатыныңның бәрін қолдан: ірі сандары бар карточкалар, көлденең бар-диаграммалар, салыстыру кестелері, түсті белгілер (жасыл — жақсы, сары — орташа, қызыл — нашар). График сала алсаң немесе интерактивті бет (артефакт, canvas, дашборд) жасай алсаң — жаса.
+- HistoricalHex ойынының стилінде безендір: фон қою көк #07131d, карточкалар #121a24, мәтін кремді #f6f3ec, акцент пен жеңістер — алтын #f2b544, проблемалар — терракота #d94841, жақсы — жасыл #58b46b. Қаріптер: тақырыптар Unbounded, мәтін Manrope (Google Fonts). Ойын логотипі жоғарыда: https://bekzaty.abmco.kz/catan/icons/icon-512.png
+- Карточкаларда түсті жолақ пен түсті жиек болмасын (жоғарыда да, бүйірде де). Түс тек сандарда, белгі-нүктелерде және график бағандарында; карточкалар — жиексіз біркелкі фон.
 - Әр тармаққа екі қысқа сөйлемнен артық емес. Кіріспесіз, жалпы сөзсіз. Тек деректердегі сандар мен нақты әрекеттер.
 
 ҚҰРЫЛЫМЫ:
@@ -167,6 +171,8 @@ Below are my games: a summary table and the full event log as CSV (I am "Me"). "
 FORMAT FIRST:
 - The answer is an infographic, not a wall of text. Visuals first, then a few words.
 - Use everything you can render: cards with big numbers, horizontal bar charts, comparison tables, colour tags (green good, yellow so-so, red bad). If you can draw charts or build an interactive page (artifact, canvas, dashboard), do it.
+- Style it like the HistoricalHex game: background deep navy #07131d, cards #121a24, text cream #f6f3ec, accent and wins gold #f2b544, problems terracotta #d94841, good green #58b46b. Fonts: Unbounded for headings, Manrope for text (Google Fonts). The game logo at the top: https://bekzaty.abmco.kz/catan/icons/icon-512.png
+- No coloured stripes or coloured borders on cards (not on top, not on the side). Colour only on numbers, dot tags and chart bars; cards are a flat fill without outlines.
 - At most two short sentences per point. No intros, no filler. Only numbers from the data and concrete actions.
 
 STRUCTURE:
