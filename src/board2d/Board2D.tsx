@@ -60,6 +60,8 @@ export interface Board2DProps {
   ghosts?: Ghost[];
   /** Подписи на поле (разбор): плашка над перекрёстком, ребром или гексом — «ты», «лучше». */
   pins?: { at: string; text: string; tone: 'me' | 'best' | 'info' }[];
+  /** Обводка гексов (разбор): чьи гексы у выбранного места — красным, у лучшего — оранжевым. */
+  hexMarks?: { hex: string; tone: 'me' | 'best' }[];
   shake?: number;
   /** Без жестов (например, ТВ). */
   static?: boolean;
@@ -511,6 +513,14 @@ export function Board2D(props: Board2DProps) {
             );
           })()}
 
+
+          {/* Обводка гексов разбора: оба места на одном гексе — две рамки, оранжевая внутри */}
+          {(props.hexMarks ?? []).map((m, k) => {
+            const c = geo.hexPos.get(m.hex);
+            if (!c) return null;
+            const both = m.tone === 'best' && (props.hexMarks ?? []).some((o) => o.hex === m.hex && o.tone === 'me');
+            return <polygon key={`hm${k}`} points={hexPath(both ? 0.8 : 0.93)} transform={`translate(${c.x} ${c.y})`} className={`b2d-hexmark ${m.tone}`} aria-hidden />;
+          })}
 
           {/* Дороги */}
           <g className="b2d-roads">

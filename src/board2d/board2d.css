@@ -612,3 +612,7 @@ html.lite .b2d .tile-res .tr-disk {
   .b2d-pin .pin-ring { animation: b2d-pin-pulse 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 }
 @keyframes b2d-pin-pulse { 0%, 100% { transform: scale(1); opacity: 0.95; } 50% { transform: scale(1.18); opacity: 0.55; } }
+
+/* Гексы момента разбора: рамка цвета «ты» / «лучше», заливка чуть заметная */
+.b2d-hexmark { fill: rgba(224, 72, 62, 0.14); stroke: #e0483e; stroke-width: 7; stroke-linejoin: round; pointer-events: none; }
+.b2d-hexmark.best { fill: rgba(255, 154, 31, 0.16); stroke: #ff9a1f; }

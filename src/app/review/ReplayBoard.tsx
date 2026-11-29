@@ -133,7 +133,15 @@ export function MomentBoard({ play, d, era, onOpen }: { play: GamePlay; d: Decis
 type Pin = { at: string; text: string; tone: 'me' | 'best' | 'info' };
 
 /** Поле на любой момент разбора: моё — подписью «ты», лучшее — оранжевым призраком «лучше»; план, награда и прочее — тоже. */
-export function momentMark(play: GamePlay, m: Moment): (Mark & { pins: Pin[] }) | null {
+type HexMark = { hex: string; tone: 'me' | 'best' };
+/** Гексы варианта: у места — соседние гексы (без пустыни), у разбойника — сам гекс. */
+const hexesOf = (o?: DecisionOption): string[] => (o?.spot ? o.spot.hexes.filter((h) => h.res).map((h) => h.id) : o?.hex ? [o.hex.id] : []);
+function hexMarksFor(chosen?: DecisionOption, best?: DecisionOption): HexMark[] {
+  const me = hexesOf(chosen).map((hex) => ({ hex, tone: 'me' as const }));
+  return chosen === best ? me : [...me, ...hexesOf(best).map((hex) => ({ hex, tone: 'best' as const }))];
+}
+
+export function momentMark(play: GamePlay, m: Moment): (Mark & { pins: Pin[]; hexMarks: HexMark[] }) | null {
   if (!play.board) return null;
   const meSeat = play.seats?.find((s) => s.me)?.seat;
   const you = L('ты', 'сен', 'you');
@@ -158,13 +166,13 @@ export function momentMark(play: GamePlay, m: Moment): (Mark & { pins: Pin[] }) 
       if (k && !mark.ghosts.some((g) => g.edge === m.best.target || g.vertex === m.best.target)) mark.ghosts = [...mark.ghosts, k === 'road' ? { edge: m.best.target, kind: 'road', color: 'orange' } : { vertex: m.best.target, kind: k, color: 'orange' }];
       pins.push({ at: m.best.target, text: better, tone: 'best' });
     }
-    return { ...mark, step: Math.min(mark.step, step), recent: [], pins };
+    return { ...mark, step: Math.min(mark.step, step), recent: [], pins, hexMarks: hexMarksFor(undefined, m.best) };
   }
   if (m.kind === 'award') {
     const step = stepAt(m.turn);
     const mine = (play.steps ?? []).slice(0, step).filter((s) => s[2] === 'r' && (m.gained ? s[1] === meSeat : s[1] !== meSeat));
     const last = mine[mine.length - 1]?.[3];
-    return { step, ghosts: [], highlight: {}, recent: last ? [last] : [], pins: last ? [{ at: last, text: m.gained ? L('+2 очка', '+2 ұпай', '+2 points') : L('−2 очка', '−2 ұпай', '−2 points'), tone: m.gained ? 'best' : 'me' }] : [] };
+    return { step, ghosts: [], highlight: {}, recent: last ? [last] : [], hexMarks: [], pins: last ? [{ at: last, text: m.gained ? L('+2 очка', '+2 ұпай', '+2 points') : L('−2 очка', '−2 ұпай', '−2 points'), tone: m.gained ? 'best' : 'me' }] : [] };
   }
   if (dec) {
     const mark = markFor(play, dec);
@@ -173,9 +181,9 @@ export function momentMark(play: GamePlay, m: Moment): (Mark & { pins: Pin[] }) 
     const pins: Pin[] = [];
     if (chosen?.target && chosen !== best) pins.push({ at: chosen.target, text: you, tone: 'me' });
     if (best?.target) pins.push({ at: best.target, text: chosen === best ? you : better, tone: chosen === best ? 'me' : 'best' });
-    return { ...mark, pins };
+    return { ...mark, pins, hexMarks: hexMarksFor(chosen, best) };
   }
-  return { step: stepAt(m.turn), ghosts: [], highlight: {}, recent: [], pins: [] };
+  return { step: stepAt(m.turn), ghosts: [], highlight: {}, recent: [], pins: [], hexMarks: [] };
 }
 
 /** Поле момента для сторис: с подписями на месте. */
@@ -184,7 +192,7 @@ export function MomentStoryBoard({ play, m, era }: { play: GamePlay; m: Moment; 
   const mark = useMemo(() => momentMark(play, m), [play, m]);
   const view = useMemo(() => (mark ? viewAt(play, mark.step) : null), [play, mark]);
   if (!mark || !view) return null;
-  return <Board2D view={view} era={era} colors={colors} highlight={mark.highlight} ghosts={mark.ghosts} recent={mark.recent} selected={mark.selected} pins={mark.pins} static className="rv-st-board" />;
+  return <Board2D view={view} era={era} colors={colors} highlight={mark.highlight} ghosts={mark.ghosts} recent={mark.recent} selected={mark.selected} pins={mark.pins} hexMarks={mark.hexMarks} static className="rv-st-board" />;
 }
 
 /** Поле для сторис (вместо картины): без легенды и жестов. */

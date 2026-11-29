@@ -48,7 +48,7 @@ function chipsOf(o?: DecisionOption): { icon: IconName; text: string }[] {
   return out;
 }
 
-function Row({ tone, label, text, extra }: { tone: 'me' | 'best'; label: string; text: string; extra?: string }) {
+function Row({ tone, label, text, extra }: { tone: 'me' | 'best'; label: string; text: ReactNode; extra?: string }) {
   return (
     <div className={`mc-row ${tone}`}>
       <i />
@@ -62,6 +62,30 @@ function Row({ tone, label, text, extra }: { tone: 'me' | 'best'; label: string;
 }
 
 const via = (o: DecisionOption) => (o.trade ? L('обмен с {p}', '{p}-мен айырбас', 'trade with {p}', { p: o.trade.with.name }) : o.bank?.length ? L('через банк', 'банк арқылы', 'via bank') : undefined);
+const pipsN = (n: number) => L(`${n} ${n % 10 === 1 && n % 100 !== 11 ? 'точка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'точки' : 'точек'}`, `${n} нүкте`, `${n} pips`);
+
+/** Гексы места или разбойника — жетонами как на поле: значок ресурса и число. Те же гексы обведены на карте. */
+function Tokens({ o, what }: { o: DecisionOption; what?: string }) {
+  const hexes = o.spot ? o.spot.hexes.filter((h) => h.res) : o.hex?.res ? [o.hex] : [];
+  if (!hexes.length) return <>{short(o)}</>;
+  return (
+    <span className="mc-tokens">
+      {what && <span className="mc-what">{what}</span>}
+      {hexes.map((h) => (
+        <span key={h.id} className="mc-tok">
+          <ResIcon r={h.res!} size={20} />
+          <b className={h.number === 6 || h.number === 8 ? 'hot' : ''}>{h.number}</b>
+        </span>
+      ))}
+      {o.spot && <em>{pipsN(o.spot.pips)}</em>}
+      {o.code === 'hex' && o.victim && <em>{L('украсть у {p}', '{p}-дан ұрлау', 'steal from {p}', { p: o.victim.me ? L('себя', 'өзің', 'you') : o.victim.name })}</em>}
+    </span>
+  );
+}
+const what = (o: DecisionOption) => (o.code === 'city' ? L('город', 'қала', 'city') : o.code === 'settlement' ? L('поселение', 'қоныс', 'settlement') : undefined);
+/** Текст строки: у мест и разбойника — жетоны гексов, иначе короткое название. */
+const cell = (o: DecisionOption): ReactNode => (o.spot || o.hex ? <Tokens o={o} what={what(o)} /> : short(o));
+
 const short = (o: DecisionOption): string => {
   switch (o.code) {
     case 'end':
@@ -100,8 +124,8 @@ export function MomentCard({ m }: { m: Moment }) {
       chips = chipsOf(m.best);
       rows = (
         <>
-          <Row tone="me" label={you} text={short(m.chosen)} extra={m.repeat > 1 ? L('×{n} подряд', 'қатарынан ×{n}', '×{n} in a row', { n: m.repeat }) : undefined} />
-          <Row tone="best" label={better} text={short(m.best)} extra={via(m.best)} />
+          <Row tone="me" label={you} text={cell(m.chosen)} extra={m.repeat > 1 ? L('×{n} подряд', 'қатарынан ×{n}', '×{n} in a row', { n: m.repeat }) : undefined} />
+          <Row tone="best" label={better} text={cell(m.best)} extra={via(m.best)} />
         </>
       );
       if (m.doneTurn) late = L('Сделал только на ходу {t}, на {d} позже.', 'Тек {t}-жүрісте жасадың, {d} жүрістен кейін.', 'You only did it on turn {t}, {d} turns later.', { t: m.doneTurn, d: L(turnsRu(m.doneTurn - m.turn), String(m.doneTurn - m.turn), String(m.doneTurn - m.turn)) });
@@ -110,8 +134,8 @@ export function MomentCard({ m }: { m: Moment }) {
       chips = chipsOf(m.best);
       rows = (
         <>
-          <Row tone="me" label={you} text={short(m.chosen)} />
-          <Row tone="best" label={better} text={short(m.best)} />
+          <Row tone="me" label={you} text={cell(m.chosen)} />
+          <Row tone="best" label={better} text={cell(m.best)} />
         </>
       );
       if (m.leader && m.reason === 'leaderIgnored') note = L('Лидер {p} ({v}) остался нетронут.', 'Көшбасшы {p} ({v}) аман қалды.', 'Leader {p} ({v}) was left alone.', { p: m.leader.name, v: L(`${m.leader.vp} оч.`, `${m.leader.vp} ұп.`, `${m.leader.vp} pts`) });
@@ -122,7 +146,7 @@ export function MomentCard({ m }: { m: Moment }) {
       rows = (
         <>
           <Row tone="me" label={L('План', 'Жоспар', 'Plan')} text={unitLabel(m.planned)} extra={m.repeat > 1 ? L('×{n} подряд', 'қатарынан ×{n}', '×{n} in a row', { n: m.repeat }) : undefined} />
-          {m.severity !== 'good' && <Row tone="best" label={better} text={short(m.best)} extra={via(m.best)} />}
+          {m.severity !== 'good' && <Row tone="best" label={better} text={cell(m.best)} extra={via(m.best)} />}
         </>
       );
       if (m.code === 'planBlocked' && m.planned.reason) note = reasonText(m.planned.reason);
@@ -131,14 +155,14 @@ export function MomentCard({ m }: { m: Moment }) {
     case 'goodOption':
       hand = m.hand;
       chips = chipsOf(m.chosen);
-      rows = <Row tone="best" label={you} text={short(m.chosen)} />;
+      rows = <Row tone="best" label={you} text={cell(m.chosen)} />;
       break;
     case 'setup':
       chips = m.severity === 'good' ? chipsOf(m.chosen) : chipsOf(m.best);
       rows = (
         <>
-          <Row tone="me" label={you} text={spotLabel(m.chosen.spot)} />
-          {m.severity !== 'good' && <Row tone="best" label={better} text={spotLabel(m.best.spot)} />}
+          <Row tone="me" label={you} text={cell(m.chosen)} />
+          {m.severity !== 'good' && <Row tone="best" label={better} text={cell(m.best)} />}
         </>
       );
       break;
