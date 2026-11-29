@@ -2,7 +2,7 @@
 // жесты (перетаскивание, щипок, колесо), анимации дохода и построек.
 // Работает и на старых телефонах (SVG, без WebGL); в лёгком режиме анимации проще.
 
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { EdgeId, HarborType, HexId, PlayerColor, PlayerId, PublicState, Terrain, VertexId } from '../engine';
 import { HEX_CORNERS, TERRAIN_RESOURCE, topologyFor } from '../engine';
@@ -573,31 +573,7 @@ export function Board2D(props: Board2DProps) {
               return l ? { x: l.x1, y: l.y1 } : undefined;
             })();
             if (!p) return null;
-            const w = pin.text.length * S * 0.23 + S * 0.4;
-            const h = S * 0.46;
-            // Плашка не выходит за рамку поля: сдвиг вбок у края, вниз — если сверху нет места
-            const [bx, by, bw] = vb.current;
-            const pad = S * 0.08;
-            const dx = Math.max(bx + pad - (p.x - w / 2), Math.min(0, bx + bw - pad - (p.x + w / 2)));
-            const below = p.y - S * 0.7 - h / 2 < by + pad;
-            const dy = below ? S * 0.7 : -S * 0.7;
-            const tail = below
-              ? `M ${-dx - S * 0.09} ${-h / 2 + 1} L ${-dx} ${-h / 2 - S * 0.12} L ${-dx + S * 0.09} ${-h / 2 + 1} Z`
-              : `M ${-dx - S * 0.09} ${h / 2 - 1} L ${-dx} ${h / 2 + S * 0.12} L ${-dx + S * 0.09} ${h / 2 - 1} Z`;
-            return (
-              <g key={`pin${k}`} transform={`translate(${p.x} ${p.y})`} className={`b2d-pin ${pin.tone}`} aria-hidden>
-                <circle r={S * 0.27} className="pin-ring" />
-                <Up>
-                  <g transform={`translate(${dx} ${dy})`}>
-                    <path d={tail} className="pin-tail" />
-                    <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} className="pin-bg" />
-                    <text y={S * 0.1} textAnchor="middle" className="pin-tx">
-                      {pin.text}
-                    </text>
-                  </g>
-                </Up>
-              </g>
-            );
+            return <PinLabel key={`pin${k}`} x={p.x} y={p.y} text={pin.text} tone={pin.tone} bounds={vb.current} />;
           })}
 
           {/* Место события (куда смотреть) */}
@@ -678,6 +654,46 @@ function useImages(urls: string[]): Set<string> {
   return ok;
 }
 const loaded = new Set<string>();
+
+/** Подпись на поле: плашка по реальной ширине текста, внутри рамки поля; у верхнего края — под точкой. */
+function PinLabel({ x, y, text, tone, bounds }: { x: number; y: number; text: string; tone: 'me' | 'best' | 'info'; bounds: number[] }) {
+  const ref = useRef<SVGTextElement>(null);
+  const [tw, setTw] = useState(text.length * S * 0.19);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const w = ref.current?.getComputedTextLength();
+      if (w) setTw(w);
+    };
+    measure();
+    // шрифт мог догрузиться позже — перемеряем
+    void document.fonts?.ready.then(measure);
+  }, [text]);
+  const h = S * 0.46;
+  const w = tw + S * 0.4;
+  const [bx, by, bw] = bounds;
+  const pad = S * 0.08;
+  const dx = Math.max(bx + pad - (x - w / 2), Math.min(0, bx + bw - pad - (x + w / 2)));
+  const below = y - S * 0.7 - h / 2 < by + pad;
+  const dy = below ? S * 0.7 : -S * 0.7;
+  const tx = Math.max(-w / 2 + h / 2, Math.min(w / 2 - h / 2, -dx));
+  const tail = below
+    ? `M ${tx - S * 0.09} ${-h / 2 + 1} L ${tx} ${-h / 2 - S * 0.12} L ${tx + S * 0.09} ${-h / 2 + 1} Z`
+    : `M ${tx - S * 0.09} ${h / 2 - 1} L ${tx} ${h / 2 + S * 0.12} L ${tx + S * 0.09} ${h / 2 - 1} Z`;
+  return (
+    <g transform={`translate(${x} ${y})`} className={`b2d-pin ${tone}`} aria-hidden>
+      <circle r={S * 0.27} className="pin-ring" />
+      <Up>
+        <g transform={`translate(${dx} ${dy})`}>
+          <path d={tail} className="pin-tail" />
+          <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} className="pin-bg" />
+          <text ref={ref} y={0} dominantBaseline="central" textAnchor="middle" className="pin-tx">
+            {text}
+          </text>
+        </g>
+      </Up>
+    </g>
+  );
+}
 
 const RotCtx = createContext(0);
 /** Обратный поворот: числа, постройки, значки остаются прямыми, когда карта повёрнута. */
