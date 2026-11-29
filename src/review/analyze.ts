@@ -339,7 +339,8 @@ export function summarize(games: ReviewGame[], short: ReviewGameRow[]): ReviewSu
   if (s.avgPips !== undefined && s.avgBest !== undefined && s.avgBest - s.avgPips >= 5) tips.push(['start', s.avgBest - s.avgPips]);
   if (s.noCity / n >= 0.3 || (s.lossCities ?? 2) < 1) tips.push(['city', 6 + (s.noCity / n) * 10]);
   if (s.roads > 2.2 * Math.max(1, s.setts + s.cities) && s.roads / n >= 4) tips.push(['roads', 4 + s.roads / Math.max(1, s.setts + s.cities)]);
-  if (s.offers >= 8 * n && s.trades / Math.max(1, s.offers) < 0.35) tips.push(['trade', 3 + s.offers / n / 10]);
+  // боты отклоняют многое всегда — совет про обмены только когда обмены правда провалены и партии проигрываются
+  if (s.offers >= 8 * n && s.trades / Math.max(1, s.offers) < 0.2 && s.wins / Math.max(1, s.n) < 0.5) tips.push(['trade', 3 + s.offers / n / 10]);
   if (s.discards / n >= 3) tips.push(['discard', 3 + s.discards / n]);
   if (s.stolen / n >= 5) tips.push(['robber', 2 + s.stolen / n / 2]);
   if (games.some((g) => g.dev >= 3) && s.largestArmy === 0 && games.reduce((a, g) => a + g.dev, 0) / n >= 2) tips.push(['army', 2]);

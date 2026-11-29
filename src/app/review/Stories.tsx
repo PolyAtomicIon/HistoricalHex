@@ -11,9 +11,9 @@ import { MomentCard, hasCard } from './MomentCard';
 import { RACE_COLORS, RaceChart, type RaceLine } from './RaceChart';
 import { haptic, sfx } from '../../fx';
 import { eraCoverMd } from '../era';
-import { Icon } from '../icons';
+import { Icon, type IconName } from '../icons';
 import { EraPic, HexStrip, PointsHex, TipArt } from './Art';
-import { gamesWord, placeText, pointsWord, stallFact, strengthText, tipFact, tipForGame, tipText, whyFact, whyText, winsWord } from './text';
+import { gamesWord, highlightText, placeText, pointsOf, pointsWord, stallFact, strengthText, tipFact, tipForGame, tipText, whyFact, whyText, winsWord } from './text';
 
 interface Slide {
   key: string;
@@ -30,7 +30,7 @@ const DURATION = 7500;
 const BASE = import.meta.env.BASE_URL;
 const ART = (k: string) => `${BASE}review/st-${k}.webp`;
 const MENTOR = `${BASE}review/mentor.webp`;
-const TIP_ART: Record<TipCode, string> = { start: 'start', city: 'city', roads: 'roads', trade: 'trade', discard: 'discard', robber: 'robber', army: 'army', keep: 'keep' };
+const TIP_ART: Record<TipCode, string> = { start: 'start', city: 'city', roads: 'roads', trade: 'trade', discard: 'discard', robber: 'robber', army: 'army', keep: 'keep', plan: 'city', leader: 'trade', longest: 'roads', robberUse: 'robber' };
 const MOMENT_ART: Partial<Record<MomentKind, string>> = { setup: 'start', option: 'city', goodOption: 'best', robber: 'robber', knightHeld: 'army', discard: 'discard', monopoly: 'trade', fedLeader: 'trade', roadSpree: 'roads', award: 'strength' };
 const WHY_ART: Partial<Record<WhyCode, string>> = { weakStart: 'start', noCity: 'city', lateCity: 'city', roads: 'roads', lowProd: 'trade', robbed: 'robber', discards: 'discard', close: 'keep', offline: 'keep' };
 
@@ -319,6 +319,62 @@ function singleSlides(g: ReviewGame, onPage: () => void, onClose: () => void): S
           <span className="rv-st-lbl">{L('Гонка за очками', 'Ұпай жарысы', 'The race for points')}</span>
           <Race g={g} />
           <p className="rv-st-text">{raceText(g)}</p>
+        </>
+      ),
+    });
+  }
+  // Что нового по сравнению с прошлыми партиями: рекорды, «впервые», серия
+  if (g.highlights?.length) {
+    out.push({
+      key: 'news',
+      art: ART(g.won ? 'best' : 'strength'),
+      enter: () => (sfx.play('chime'), haptic('success')),
+      body: (
+        <>
+          <span className="rv-st-lbl gold">{L('Новое в этой партии', 'Осы ойындағы жаңалық', 'New this game')}</span>
+          {g.highlights.map((h, k) => {
+            const t = highlightText(h);
+            return (
+              <div key={h.code} className="rv-st-badge" style={{ animationDelay: `${300 + k * 220}ms` }}>
+                <Icon name={h.code === 'incomeDown' || h.code === 'robbedRecord' ? 'down' : h.code === 'streak' || h.code === 'firstHardWin' ? 'crown' : 'up'} size={22} />
+                <span>
+                  {t.title}
+                  {t.text && <small className="rv-st-badge-s">{t.text}</small>}
+                </span>
+              </div>
+            );
+          })}
+        </>
+      ),
+    });
+  }
+  // Как сложилась победа: из чего очки
+  if (g.won) {
+    const p = pointsOf(g);
+    const parts: { icon: IconName; n: string; label: string }[] = [
+      { icon: 'house', n: `×${p.houses}`, label: L('дома', 'үйлер', 'houses') },
+      ...(p.cities ? [{ icon: 'castle' as IconName, n: `×${p.cities}`, label: L('города · по 2', 'қалалар · 2-ден', 'cities · 2 each') }] : []),
+      ...(p.road ? [{ icon: 'road' as IconName, n: '+2', label: L('самая длинная дорога', 'ең ұзын жол', 'longest road') }] : []),
+      ...(p.army ? [{ icon: 'army' as IconName, n: '+2', label: L('самое большое войско', 'ең үлкен әскер', 'largest army') }] : []),
+      ...(p.cards ? [{ icon: 'star' as IconName, n: `+${p.cards}`, label: L('карты очков', 'ұпай карталары', 'point cards') }] : []),
+    ];
+    out.push({
+      key: 'winhow',
+      art: ART('best'),
+      enter: () => sfx.play('pop'),
+      body: (
+        <>
+          <span className="rv-st-lbl gold">{L('Из чего твои {n} очков', 'Сенің {n} ұпайың неден', 'Where your {n} points came from', { n: g.vp })}</span>
+          <div className="rv-st-points">
+            {parts.map((x, k) => (
+              <div key={x.label} style={{ animationDelay: `${250 + k * 160}ms` }}>
+                <Icon name={x.icon} size={24} />
+                <b>{x.n}</b>
+                <span>{x.label}</span>
+              </div>
+            ))}
+          </div>
+          <p className="rv-st-text">{raceWinText(g)}</p>
         </>
       ),
     });
@@ -687,6 +743,21 @@ export function Race({ g, h = 190 }: { g: ReviewGame; h?: number }) {
         ...(g.won ? [] : [{ name: L('Победитель', 'Жеңімпаз', 'Winner'), winner: true, color: RACE_COLORS[0], curve: g.curve.map((c) => c[2]) }]),
       ];
   return <RaceChart lines={lines} goal={Math.max(10, g.top)} h={h} />;
+}
+
+/** Одна фраза про победу: когда вышел вперёд и с каким отрывом закончил. */
+function raceWinText(g: ReviewGame): string {
+  const me = g.race?.find((p) => p.me);
+  const others = (g.race ?? []).filter((p) => !p.me);
+  if (!me || !others.length) return L('Ты первым дошёл до цели.', 'Мақсатқа бірінші жеттің.', 'You reached the goal first.');
+  // последний круг, когда кто-то был не позади меня
+  let lead = 0;
+  for (let r = 0; r < me.curve.length; r++) if (others.some((o) => (o.curve[r] ?? 0) >= (me.curve[r] ?? 0))) lead = r + 1;
+  const second = Math.max(...others.map((o) => o.curve[o.curve.length - 1] ?? 0));
+  const gap = (me.curve[me.curve.length - 1] ?? 0) - second;
+  return lead >= me.curve.length - 1
+    ? L('Ты вырвался вперёд только на последнем круге — финиш на рывке.', 'Тек соңғы айналымда алға шықтың — серпіліспен мәре.', 'You took the lead only in the last round: a finishing sprint.')
+    : L('Ты один впереди с {r}-го круга и закончил с отрывом {g}.', '{r}-айналымнан бастап жалғыз алдасың, {g} ұпай айырмамен аяқтадың.', 'Alone in front from round {r}, you finished {g} ahead.', { r: lead + 1, g: L(`в ${gap} ${gap % 10 === 1 && gap % 100 !== 11 ? 'очко' : gap % 10 >= 2 && gap % 10 <= 4 && (gap % 100 < 12 || gap % 100 > 14) ? 'очка' : 'очков'}`, String(gap), `by ${gap}`) });
 }
 
 /** Подпись к гонке: где победитель ушёл вперёд и где я стоял. */

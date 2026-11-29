@@ -2,7 +2,7 @@
 
 import { L, en } from '../../i18n/l';
 import { getLang } from '../learn/lang';
-import type { ReviewGame, ReviewSummary, StrengthCode, TipCode, TurningPoint, WhyCode } from '../../review/types';
+import type { Highlight, ReviewGame, ReviewSummary, StrengthCode, TipCode, TurningPoint, WhyCode } from '../../review/types';
 
 export interface TipText {
   title: string;
@@ -89,6 +89,46 @@ export function tipText(c: TipCode, s?: ReviewSummary): TipText {
           'You buy development cards but rarely take the largest army. Three knights played give two points, as much as a city.',
         ),
         rule: L('Рыцарей играть, а не держать', 'Рыцарьды ұстамай, ойна', 'Play knights, don’t hoard them'),
+      };
+    case 'plan':
+      return {
+        title: L('План — не приговор', 'Жоспар — үкім емес', 'A plan is not a promise'),
+        text: L(
+          'Ты держался за план, когда на руке уже было на что-то сильнее. Каждый ход смотри: хватает ли на город или поселение прямо сейчас? Если да — строй, а план подождёт.',
+          'Қолда күштірек нәрсеге жеткенде де жоспарыңды ұстадың. Әр жүрісте қара: дәл қазір қалаға не қонысқа жете ме? Жетсе — сал, жоспар күте тұрады.',
+          'You stuck to the plan when your hand already paid for something stronger. Each turn, check: can you build a city or settlement right now? If so, build; the plan can wait.',
+        ),
+        rule: L('Каждый ход сверяй план с рукой', 'Әр жүрісте жоспарды қолмен салыстыр', 'Check the plan against your hand every turn'),
+      };
+    case 'leader':
+      return {
+        title: L('Не корми лидера', 'Көшбасшыны асырама', 'Don’t feed the leader'),
+        text: L(
+          'Ты менялся с тем, кто впереди, и отдавал ему нужные карты. Лидеру — только если обмен даёт тебе очко в этот же ход. Иначе гавань или отстающий соперник.',
+          'Алдағымен айырбастап, оған керек карталарды бердің. Көшбасшымен тек осы жүрісте ұпай берсе ғана алмас. Әйтпесе айлақ не артта қалған қарсылас.',
+          'You traded with whoever was ahead and handed them what they needed. Trade with the leader only if it scores you a point this turn. Otherwise use a harbor or a trailing rival.',
+        ),
+        rule: L('С лидером — только ради своего очка', 'Көшбасшымен — тек өз ұпайың үшін', 'Trade with the leader only for your own point'),
+      };
+    case 'longest':
+      return {
+        title: L('Две дороги — два очка', 'Екі жол — екі ұпай', 'Two roads, two points'),
+        text: L(
+          'Ты был в одной дороге от «Самой длинной дороги» и ждал. Эти +2 очка — самые дешёвые в игре: кирпич и дерево. Видишь, что не хватает одного звена, — ставь сразу.',
+          '«Ең ұзын жолға» бір жол қалғанда күттің. Бұл +2 ұпай — ойындағы ең арзаны: кірпіш пен ағаш. Бір буын жетпесе — бірден сал.',
+          'You were one road from the Longest road and waited. Those +2 points are the cheapest in the game: brick and wood. One link short? Build it right away.',
+        ),
+        rule: L('Не хватает одной дороги до «Самой длинной» — ставь сразу', '«Ең ұзынға» бір жол жетпесе — бірден сал', 'One road short of the Longest road: build it now'),
+      };
+    case 'robberUse':
+      return {
+        title: L('Разбойник — по лидеру', 'Қарақшы — көшбасшыға', 'Robber on the leader'),
+        text: L(
+          'Ты ставил разбойника туда, где он почти никому не мешал. Ставь на самый доходный гекс того, кто ближе всех к победе, — и кради у него же.',
+          'Қарақшыны ешкімге кедергі болмайтын жерге қойдың. Жеңіске ең жақынның ең табысты гексіне қой — сол адамнан ұрла.',
+          'You placed the robber where it barely hurt anyone. Put it on the richest hex of whoever is closest to winning, and steal from them.',
+        ),
+        rule: L('Разбойник — на лучший гекс лидера', 'Қарақшы — көшбасшының ең жақсы гексіне', 'Robber goes on the leader’s best hex'),
       };
     default:
       if (s && s.full < 2)
@@ -207,7 +247,15 @@ export function whyFact(c: WhyCode, g: ReviewGame): string | undefined {
 /** Самый долгий застой: «8 кругов стоял на 2 очках». */
 export function stallFact(g: ReviewGame): string | undefined {
   const s = tp(g, 'stall');
-  return s && s.rounds >= 4 ? L('{r} подряд ты стоял на {v}.', '{r} қатарынан {v} тұрдың.', 'You sat on {v} for {r} in a row.', { r: roundsN(s.rounds), v: vpOn(s.vp) }) : undefined;
+  if (!s || s.rounds < 4) return undefined;
+  // Само по себе «стоял на 2 очках» бывает в каждой партии — говорим, только если соперник за это время ушёл вперёд
+  const n = Math.max(1, g.race?.length ?? 3);
+  const r0 = Math.max(0, Math.ceil(s.from / n));
+  const r1 = Math.ceil(s.to / n);
+  const rival = (g.race ?? []).filter((p) => !p.me).map((p) => ({ name: p.name, gain: (p.curve[Math.min(r1, p.curve.length - 1)] ?? 0) - (p.curve[Math.min(r0, p.curve.length - 1)] ?? 0) }));
+  const top = rival.sort((a, b) => b.gain - a.gain)[0];
+  if (!top || top.gain < 3) return undefined;
+  return L('{r} ты стоял на {v}, а {p} за это время набрал +{g}.', '{r} {v} тұрдың, ал {p} осы уақытта +{g} жинады.', 'You sat on {v} for {r} while {p} gained +{g}.', { r: roundsN(s.rounds), v: vpOn(s.vp), p: top.name, g: top.gain });
 }
 
 /** Доказательство совета из партии: что именно было в этой игре. */
@@ -225,6 +273,23 @@ export function tipFact(c: TipCode, g: ReviewGame): string | undefined {
       return g.discards ? whyFact('discards', g) : undefined;
     case 'robber':
       return whyFact('robbed', g);
+    case 'plan': {
+      const ms = (g.moments ?? []).filter((m) => m.kind === 'plan' && m.severity !== 'good');
+      return ms.length ? L('{n} в партии план был слабее того, на что хватало руки (первый раз — ход {t}).', 'Ойында {n} рет жоспар қолдағы мүмкіндіктен әлсіз болды (алғаш — {t}-жүріс).', '{n} times the plan was weaker than what your hand allowed (first on turn {t}).', { n: L(`${ms.length} ${ru3(ms.length, 'раз', 'раза', 'раз')}`, String(ms.length), String(ms.length)), t: ms[0].turn }) : undefined;
+    }
+    case 'leader': {
+      const ms = (g.moments ?? []).filter((m) => m.kind === 'fedLeader');
+      const m = ms[0];
+      return m && m.kind === 'fedLeader' ? L('Ход {t}: обмен с {p}, у него уже было {v}.', '{t}-жүріс: {p}-мен айырбас, оның {v} ұпайы бар еді.', 'Turn {t}: a trade with {p}, who already had {v} points.', { t: m.turn, p: m.partner.name, v: m.partner.vp ?? '?' }) : undefined;
+    }
+    case 'longest': {
+      const m = (g.moments ?? []).find((x) => x.kind === 'option' && x.best.why.some((w) => w.k === 'lr' && w.v > 0));
+      return m && m.kind === 'option' ? (m.doneTurn ? L('Ход {t}: хватало на дорогу и +2 очка, поставил только на ходу {d}.', '{t}-жүріс: жолға жетті, +2 ұпай, тек {d}-жүрісте салдың.', 'Turn {t}: you could build the road for +2, you did it on turn {d}.', { t: m.turn, d: m.doneTurn }) : L('Ход {t}: хватало на дорогу и +2 очка.', '{t}-жүріс: жолға және +2 ұпайға жетті.', 'Turn {t}: you could build the road for +2.', { t: m.turn })) : undefined;
+    }
+    case 'robberUse': {
+      const n = (g.moments ?? []).filter((m) => m.kind === 'robber' && m.severity !== 'good').length;
+      return n ? L('{n} разбойник стоял не там, где сильнее всего мешал бы лидеру.', '{n} рет қарақшы көшбасшыға ең көп кедергі болатын жерде тұрмады.', '{n} times the robber was not where it hurt the leader most.', { n: L(`${n} ${ru3(n, 'раз', 'раза', 'раз')}`, String(n), String(n)) }) : undefined;
+    }
     default:
       return undefined;
   }
@@ -239,9 +304,71 @@ export function tipForGame(g: ReviewGame): TipCode {
     if (w === 'discards') return 'discard';
     if (w === 'robbed') return 'robber';
   }
-  if (g.offers >= 15 && g.trades / Math.max(1, g.offers) < 0.35) return 'trade';
+  // Ошибки самой партии: какой вид встречался чаще и дороже всего — про то и совет (у побед тоже есть чему учиться)
+  const score = new Map<TipCode, number>();
+  const add = (c: TipCode, v: number) => score.set(c, (score.get(c) ?? 0) + v);
+  for (const m of g.moments ?? []) {
+    if (m.severity === 'good') continue;
+    const w = m.severity === 'mistake' ? 2 : 1;
+    if (m.kind === 'fedLeader') add('leader', w * 1.5);
+    else if (m.kind === 'plan') add('plan', w);
+    else if (m.kind === 'robber') add('robberUse', w);
+    else if (m.kind === 'setup') add('start', w * 0.8);
+    else if (m.kind === 'option' && m.best.why.some((x) => x.k === 'lr' && x.v > 0)) add('longest', w * 1.2);
+    else if (m.kind === 'option' && (m.best.code === 'city' || m.best.code === 'settlement')) add('plan', w * 0.8);
+    else if (m.kind === 'discard') add('discard', w);
+    else if (m.kind === 'knightHeld') add('army', w);
+  }
+  const best = [...score.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (best && best[1] >= 1.5) return best[0];
+  // Обмены — только если партия проиграна и боты правда почти всё отклоняли
+  if (!g.won && g.offers >= 15 && g.trades / Math.max(1, g.offers) < 0.2) return 'trade';
   if (!g.won && g.city < 2) return 'city';
-  return 'keep';
+  return best?.[0] ?? 'keep';
+}
+
+/** Что нового по сравнению с прошлыми партиями. */
+export function highlightText(h: Highlight): { title: string; text?: string } {
+  const pr = h.prev;
+  switch (h.code) {
+    case 'firstHardWin':
+      return { title: L('Впервые обыграл {n} сильных ботов', '{n} мықты ботты алғаш рет жеңдің', 'First win over {n} hard bots', { n: h.n }) };
+    case 'streak':
+      return { title: L('{w} подряд', 'Қатарынан {n} жеңіс', '{n} wins in a row', { n: h.n, w: winsWord(h.n) }) };
+    case 'fastestWin':
+      return { title: L('Самая быстрая победа', 'Ең жылдам жеңіс', 'Your fastest win'), text: L('{n} — прежний рекорд {p}', '{n} — бұрынғы рекорд {p}', '{n}, previous best {p}', { n: roundsN(h.n), p: pr ?? '' }) };
+    case 'prodRecord':
+      return { title: L('Рекорд урожая', 'Өнім рекорды', 'Harvest record'), text: L('{n} с бросков, раньше максимум {p}', 'лақтырыстан {n}, бұрын ең көбі {p}', '{n} from rolls, previous best {p}', { n: cardsN(h.n), p: pr ?? '' }) };
+    case 'tradesRecord':
+      return { title: L('Больше всего обменов', 'Ең көп айырбас', 'Most trades ever'), text: L('{n} обменов с игроками, раньше максимум {p}', 'ойыншылармен {n} айырбас, бұрын {p}', '{n} player trades, previous best {p}', { n: h.n, p: pr ?? '' }) };
+    case 'citiesRecord':
+      return { title: L('Рекорд городов', 'Қала рекорды', 'City record'), text: L('{n} за партию, раньше максимум {p}', 'бір ойында {n}, бұрын {p}', '{n} in one game, previous best {p}', { n: h.n, p: pr ?? '' }) };
+    case 'knightsRecord':
+      return { title: L('Самое большое войско', 'Ең үлкен әскер', 'Biggest army yet'), text: L('{n} воинов в бою, раньше максимум {p}', '{n} жауынгер, бұрын {p}', '{n} warriors played, previous best {p}', { n: h.n, p: pr ?? '' }) };
+    case 'housesRecord':
+      return { title: L('Больше всего новых домов', 'Ең көп жаңа үй', 'Most new houses'), text: L('{n} за партию, раньше максимум {p}', 'бір ойында {n}, бұрын {p}', '{n} in one game, previous best {p}', { n: h.n, p: pr ?? '' }) };
+    case 'sprintRecord':
+      return { title: L('Самый сильный рывок', 'Ең күшті серпіліс', 'Your strongest sprint'), text: L('+{n} очков за два круга', 'екі айналымда +{n} ұпай', '+{n} points in two rounds', { n: h.n }) };
+    case 'robbedRecord':
+      return { title: L('Тебя грабили как никогда', 'Сені бұрын-соңды мұндай тонамаған', 'Robbed like never before'), text: L('{n} раз, раньше максимум {p}', '{n} рет, бұрын {p}', '{n} times, previous worst {p}', { n: h.n, p: pr ?? '' }) };
+    case 'stoleRecord':
+      return { title: L('Самые ловкие руки', 'Ең епті қол', 'Quickest hands yet'), text: L('украл {n} раз, раньше максимум {p}', '{n} рет ұрладың, бұрын {p}', 'stole {n} times, previous best {p}', { n: h.n, p: pr ?? '' }) };
+    case 'placeUp':
+      return { title: L('Выше, чем в прошлый раз', 'Өткен жолғыдан жоғары', 'Higher than last time'), text: L('{n}-е место после {p}-го', '{p}-орыннан кейін {n}-орын', 'place {n} after place {p}', { n: h.n, p: pr ?? '' }) };
+    case 'incomeUp':
+      return { title: L('Доход выше обычного', 'Табыс әдеттегіден жоғары', 'Income above your usual'), text: L('{n}% от лидера по картам, обычно {p}%', 'көшбасшының {n}%-ы, әдетте {p}%', '{n}% of the top earner, usually {p}%', { n: h.n, p: pr ?? '' }) };
+    case 'incomeDown':
+      return { title: L('Доход ниже обычного', 'Табыс әдеттегіден төмен', 'Income below your usual'), text: L('{n}% от лидера по картам, обычно {p}%', 'көшбасшының {n}%-ы, әдетте {p}%', '{n}% of the top earner, usually {p}%', { n: h.n, p: pr ?? '' }) };
+    case 'cityBack':
+      return { title: L('Снова с городом', 'Қайтадан қаламен', 'Cities are back'), text: L('впервые за пять партий', 'бес ойында алғаш рет', 'first time in five games') };
+  }
+}
+
+/** Из чего сложились очки победы: дома, города, награды, карты очков. */
+export function pointsOf(g: ReviewGame): { houses: number; cities: number; road: boolean; army: boolean; cards: number } {
+  const houses = Math.max(0, 2 + g.sett - g.city);
+  const known = houses + g.city * 2 + (g.longestRoad ? 2 : 0) + (g.largestArmy ? 2 : 0);
+  return { houses, cities: g.city, road: g.longestRoad, army: g.largestArmy, cards: Math.max(0, g.vp - known) };
 }
 
 export const placeText = (p: number) => (p === 1 ? L('Победа', 'Жеңіс', 'Victory') : L('{p}-е место', '{p}-орын', '{p}th place', { p }).replace('2th', '2nd').replace('3th', '3rd'));

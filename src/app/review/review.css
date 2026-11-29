@@ -679,3 +679,12 @@ html[data-theme='light'] .rv-stories, html[data-theme='light'] .rv-hero { --rv-g
 .mc-tok.robbed { background: #d9cfb8; }
 .mc-tok.robbed b { text-decoration: line-through; text-decoration-thickness: 2px; opacity: 0.6; }
 .mc-tok.robbed svg { color: #c8312a; }
+
+/* «Новое в этой партии» и «Из чего твои очки» */
+.rv-st-badge-s { display: block; margin-top: 3px; font: 600 14px/1.35 var(--f-body, inherit); color: rgba(246, 243, 236, 0.8); }
+.rv-st-points { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; width: 100%; }
+.rv-st-points > div { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 8px; border-radius: 18px; background: rgba(255, 255, 255, 0.12); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.rv-st-points svg { color: #f2b544; }
+.rv-st-points b { font: 800 26px/1.1 var(--f-display); color: #f6f3ec; }
+.rv-st-points span { font-size: 13px; line-height: 1.25; color: rgba(246, 243, 236, 0.8); text-align: center; }
+@media (prefers-reduced-motion: no-preference) { .rv-st-points > div { animation: rv-slide 520ms var(--spring) both; } }

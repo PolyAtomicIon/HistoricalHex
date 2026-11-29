@@ -202,6 +202,8 @@ export function momentText(m: Moment): MomentText {
         title:
           m.severity === 'good' || !m.chosen.spot || !m.best.spot
             ? L('Стартовый дом {n}: сильное место', '{n}-бастапқы үй: мықты орын', 'Starting house {n}: a strong spot', { n: m.n })
+            : m.chosen.spot.pips >= m.best.spot.pips
+              ? L('Стартовый дом {n}: точек столько же, но ресурсы хуже', '{n}-бастапқы үй: нүкте сонша, ресурс нашар', 'Starting house {n}: same pips, weaker resources', { n: m.n })
             : L('Стартовый дом {n}: {a} вместо {b}', '{n}-бастапқы үй: {b} орнына {a}', 'Starting house {n}: {a} instead of {b}', { n: m.n, a: pipsW(m.chosen.spot.pips), b: m.best.spot.pips }),
         body: L('Выбрал: {s}.', 'Таңдадың: {s}.', 'You chose: {s}.', { s: spotLabel(m.chosen.spot) }) + (m.lacks?.length ? ' ' + L('На старте не было: {r}.', 'Бастауда болмады: {r}.', 'Your start lacked: {r}.', { r: m.lacks.map(resName).join(', ') }) : ''),
         better: m.severity === 'good' ? undefined : L('Лучше было: {s}.', 'Жақсырақ еді: {s}.', 'Better: {s}.', { s: spotLabel(m.best.spot) }),

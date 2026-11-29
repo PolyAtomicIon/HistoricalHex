@@ -70,10 +70,19 @@ export interface ReviewGame extends ReviewGameRow {
   accuracy?: PlayAccuracy;
   /** Лента ходов и варианты в каждой точке выбора — только при подробном разборе (до DETAIL_GAMES партий в запросе). */
   play?: GamePlay;
+  /** Что нового по сравнению с прошлыми партиями (только при подробном разборе). */
+  highlights?: Highlight[];
 }
 
-/** Совет (тексты на клиенте). */
-export type TipCode = 'start' | 'city' | 'roads' | 'trade' | 'discard' | 'robber' | 'army' | 'keep';
+/** Совет (тексты на клиенте). Последние — по ошибкам самой партии (моменты разбора). */
+export type TipCode = 'start' | 'city' | 'roads' | 'trade' | 'discard' | 'robber' | 'army' | 'keep' | 'plan' | 'leader' | 'longest' | 'robberUse';
+
+/** Что нового в партии по сравнению с прошлыми (n — значение сейчас, prev — прошлый рекорд / обычное). */
+export interface Highlight {
+  code: 'firstHardWin' | 'streak' | 'fastestWin' | 'prodRecord' | 'tradesRecord' | 'citiesRecord' | 'knightsRecord' | 'housesRecord' | 'sprintRecord' | 'robbedRecord' | 'stoleRecord' | 'placeUp' | 'incomeUp' | 'incomeDown' | 'cityBack';
+  n: number;
+  prev?: number;
+}
 /** Сильная сторона. */
 export type StrengthCode = 'roads' | 'ports' | 'hand' | 'start' | 'cities' | 'army' | 'wins';
 

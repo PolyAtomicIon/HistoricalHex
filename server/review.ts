@@ -7,6 +7,7 @@ import { LORE_PACKS } from '../src/lore';
 import { analyzeGame, buildReview, dedupeLog, rowOf, segmentFor, type AnalyzeOptions, type LogLine } from '../src/review/analyze';
 import { exportCsv, exportMd, type ExportGame, type ExportLang } from '../src/review/export';
 import type { ReviewData, ReviewGame, ReviewGameRow } from '../src/review/types';
+import { gameStats, highlightsFor, type GameStats } from '../src/review/history';
 import { lastFinishedSegment, tableReview, type TableReview } from '../src/review/table';
 import { historyOf, type FinishedGame } from './accounts';
 
@@ -96,13 +97,48 @@ function pick(pid: string, ids: string[]): { me: Set<string>; loaded: Loaded[] }
   return { me, loaded };
 }
 
+// Цифры партий для «что нового»: партия закончена — её цифры не меняются, держим в памяти
+const statsCache = new Map<string, GameStats | null>();
+function statsOf(g: FinishedGame, me: Set<string>): GameStats | null {
+  if (statsCache.has(g.id)) return statsCache.get(g.id)!;
+  const x = load(g, me);
+  const st = x?.seg ? gameStats(x.row, x.seg, me) : null;
+  if (statsCache.size > 5000) statsCache.clear();
+  statsCache.set(g.id, st);
+  return st;
+}
+
+/** Рекорды и «впервые» этой партии против прошлых партий игрока (до 80 последних). */
+function highlightsOf(pid: string, gameId: string): ReviewGame['highlights'] {
+  const { me, games } = historyOf(pid, 0, Date.now(), 2000);
+  const cur = games.find((g) => g.id === gameId);
+  if (!cur) return undefined;
+  const now = statsOf(cur, me);
+  if (!now) return undefined;
+  const prev = games
+    .filter((g) => g.finishedAt < cur.finishedAt)
+    .sort((a, b) => b.finishedAt - a.finishedAt)
+    .slice(0, 80)
+    .map((g) => statsOf(g, me))
+    .filter((s): s is GameStats => !!s);
+  const h = highlightsFor(now, prev);
+  return h.length ? h : undefined;
+}
+
 export function reviewData(pid: string, ids: string[]): ReviewData {
   const { me, loaded } = pick(pid, ids);
   const games: ReviewGame[] = [];
   const short: ReviewGameRow[] = [];
+  const detail = loaded.length <= DETAIL_GAMES;
   for (const x of loaded) {
-    if (x.seg) games.push(analyzeGame(x.row, x.g, x.seg, me, x.board, { ...x.opts, detail: loaded.length <= DETAIL_GAMES }));
-    else short.push(x.row);
+    if (x.seg) {
+      const g = analyzeGame(x.row, x.g, x.seg, me, x.board, { ...x.opts, detail });
+      if (detail) {
+        const h = highlightsOf(pid, x.g.id);
+        if (h) g.highlights = h;
+      }
+      games.push(g);
+    } else short.push(x.row);
   }
   return buildReview(games, short);
 }
