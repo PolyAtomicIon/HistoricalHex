@@ -8,6 +8,45 @@ import { Icon, type IconName } from '../icons';
 import { ResIcon } from '../ResIcon';
 import { hexLabel, optionLabel, reasonText, spotLabel, unitLabel } from './momentText';
 
+const cardsRu = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'карта' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'карты' : 'карт'}`;
+const total = (c?: ResCount) => Object.values(c ?? {}).reduce((a, b) => a + (b ?? 0), 0);
+
+/** Набор карт значками: «[руда]×3 [зерно]×2». */
+function Cards({ c }: { c?: ResCount }) {
+  return (
+    <span className="mc-cost">
+      {ORDER.filter((r) => (c?.[r] ?? 0) > 0).map((r) => (
+        <span key={r}>
+          <ResIcon r={r} size={18} />×{c![r]}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Цена варианта и откуда карты: «стоит [руда]×3 [зерно]×2 · обмен у Айгерим: [дерево] → [зерно]». */
+function CostLine({ o }: { o: DecisionOption }) {
+  if (!o.cost || !total(o.cost)) return null;
+  return (
+    <>
+      {L('стоит', 'бағасы', 'costs')} <Cards c={o.cost} />
+      {o.trade ? (
+        <>
+          {' · '}
+          {L('обмен с {p}:', '{p}-мен айырбас:', 'trade with {p}:', { p: o.trade.with.name })} <Cards c={o.trade.give} /> → <Cards c={o.trade.get} />
+        </>
+      ) : o.bank?.length ? (
+        <>
+          {' · '}
+          {L('обмен в банке', 'банкте айырбас', 'bank trade')}
+        </>
+      ) : (
+        <> · {L('всё есть на руке', 'бәрі қолда бар', 'all in hand')}</>
+      )}
+    </>
+  );
+}
+
 const turnsRu = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'ход' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'хода' : 'ходов'}`;
 const ORDER: Res[] = ['brick', 'wood', 'sheep', 'wheat', 'ore'];
 
@@ -34,7 +73,11 @@ function chipsOf(o?: DecisionOption): { icon: IconName; text: string }[] {
     else if (w.k === 'lr') add('road', L('+2 очка: самая длинная дорога', '+2 ұпай: ең ұзын жол', '+2: longest road'));
     else if (w.k === 'army') add('army', L('+2 очка: самое большое войско', '+2 ұпай: ең үлкен әскер', '+2: largest army'));
     else if (w.k === 'vp') add('star', L('+1 очко', '+1 ұпай', '+1 point'));
-    else if (w.k === 'prod' && n) add('dice', L('+{n} к доходу', 'табыс +{n}', '+{n} income', { n }));
+    else if (w.k === 'prod' && n) {
+      // точки под числами → карты: из 36 исходов двух кубиков число с n точками выпадает n раз
+      const x = Math.max(1, Math.round((n * 10) / 36));
+      add('dice', L('≈ +{c} за 10 бросков', '10 лақтырыста ≈ +{x} карта', '≈ +{x} cards per 10 rolls', { c: cardsRu(x), x }));
+    }
     else if (w.k === 'spot' && n >= 5) add('house', L('путь к месту на {n}', '{n} нүктелі орынға жол', 'path to a {n}-pip spot', { n }));
     else if (w.k === 'newRes') add('plus', L('новый ресурс', 'жаңа ресурс', 'new resource'));
     else if (w.k === 'harbor') add('bank', L('гавань', 'айлақ', 'harbor'));
@@ -48,7 +91,7 @@ function chipsOf(o?: DecisionOption): { icon: IconName; text: string }[] {
   return out;
 }
 
-function Row({ tone, label, text, extra }: { tone: 'me' | 'best'; label: string; text: ReactNode; extra?: string }) {
+function Row({ tone, label, text, extra, sub }: { tone: 'me' | 'best'; label: string; text: ReactNode; extra?: ReactNode; sub?: ReactNode }) {
   return (
     <div className={`mc-row ${tone}`}>
       <i />
@@ -56,6 +99,7 @@ function Row({ tone, label, text, extra }: { tone: 'me' | 'best'; label: string;
         <span className="mc-k">{label}</span>
         <b>{text}</b>
         {extra && <span className="mc-x">{extra}</span>}
+        {sub && <span className="mc-x">{sub}</span>}
       </span>
     </div>
   );
@@ -110,7 +154,8 @@ const short = (o: DecisionOption): string => {
 /** Есть ли у момента инфографика (иначе остаётся текст). */
 export const hasCard = (m: Moment) => m.kind === 'option' || m.kind === 'robber' || m.kind === 'plan' || m.kind === 'goodOption' || m.kind === 'setup';
 
-export function MomentCard({ m }: { m: Moment }) {
+/** since — с какого хода в разборе этот же план (та же цель). */
+export function MomentCard({ m, since }: { m: Moment; since?: number }) {
   const you = L('Ты', 'Сен', 'You');
   const better = L('Лучше', 'Жақсырақ', 'Better');
   let rows: ReactNode;
@@ -125,7 +170,7 @@ export function MomentCard({ m }: { m: Moment }) {
       rows = (
         <>
           <Row tone="me" label={you} text={cell(m.chosen)} extra={m.repeat > 1 ? L('×{n} подряд', 'қатарынан ×{n}', '×{n} in a row', { n: m.repeat }) : undefined} />
-          <Row tone="best" label={better} text={cell(m.best)} extra={via(m.best)} />
+          <Row tone="best" label={better} text={cell(m.best)} extra={<CostLine o={m.best} />} />
         </>
       );
       if (m.doneTurn) late = L('Сделал только на ходу {t}, на {d} позже.', 'Тек {t}-жүрісте жасадың, {d} жүрістен кейін.', 'You only did it on turn {t}, {d} turns later.', { t: m.doneTurn, d: L(turnsRu(m.doneTurn - m.turn), String(m.doneTurn - m.turn), String(m.doneTurn - m.turn)) });
@@ -145,12 +190,31 @@ export function MomentCard({ m }: { m: Moment }) {
       chips = m.severity === 'good' ? [] : chipsOf(m.best);
       rows = (
         <>
-          <Row tone="me" label={L('План', 'Жоспар', 'Plan')} text={unitLabel(m.planned)} extra={m.repeat > 1 ? L('×{n} подряд', 'қатарынан ×{n}', '×{n} in a row', { n: m.repeat }) : undefined} />
-          {m.severity !== 'good' && <Row tone="best" label={better} text={cell(m.best)} extra={via(m.best)} />}
+          <Row
+            tone="me"
+            label={L('Твой план', 'Жоспарың', 'Your plan')}
+            text={unitLabel(m.planned)}
+            extra={
+              total(m.planned.missing) ? (
+                <>
+                  {L('не хватает', 'жетпейді', 'missing')} <Cards c={m.planned.missing} />
+                </>
+              ) : undefined
+            }
+            sub={since && since < m.turn ? L('этот план стоял с хода {t}', 'бұл жоспар {t}-жүрістен бері тұрды', 'this plan sat there since turn {t}', { t: since }) : undefined}
+          />
+          {m.severity !== 'good' && <Row tone="best" label={better} text={cell(m.best)} extra={<CostLine o={m.best} />} />}
         </>
       );
       if (m.code === 'planBlocked' && m.planned.reason) note = reasonText(m.planned.reason);
-      else if (m.code === 'betterNow') note = L('На план не хватало карт даже через обмен.', 'Жоспарға айырбаспен де карта жетпеді.', 'You couldn’t afford the plan even with trades.');
+      else if (m.severity !== 'good') {
+        const k = total(m.planned.missing);
+        const b = what(m.best) ?? short(m.best);
+        note =
+          k > 0
+            ? L('{b} — в этот ход и сразу очко. Плану не хватает ещё {k}: это несколько ходов ожидания.', '{b} — осы жүрісте, бірден ұпай. Жоспарға тағы {k} карта жетпейді: бұл бірнеше жүріс күту.', '{b} now, with a point at once. The plan still needs {k} cards: several turns of waiting.', { b: b[0].toUpperCase() + b.slice(1), k: L(cardsRu(k), String(k), String(k)) })
+            : L('{b} давал больше, чем первый шаг плана.', '{b} жоспардың бірінші қадамынан көбірек береді.', '{b} gave more than the plan’s first step.', { b: b[0].toUpperCase() + b.slice(1) });
+      }
       break;
     case 'goodOption':
       hand = m.hand;

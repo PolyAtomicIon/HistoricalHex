@@ -672,3 +672,7 @@ html[data-theme='light'] .rv-stories, html[data-theme='light'] .rv-hero { --rv-g
 .mc-tok b { font: 800 15px/1 var(--f-display); color: #1b2230; }
 .mc-tok b.hot { color: #c8312a; }
 .mc-tokens em { font-style: normal; font-size: 13px; font-weight: 700; color: rgba(246, 243, 236, 0.75); }
+
+.mc-cost { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.mc-cost > span { display: inline-flex; align-items: center; gap: 1px; font-weight: 800; color: #f6f3ec; }
+.mc-x { line-height: 1.6; }

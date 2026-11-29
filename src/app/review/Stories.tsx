@@ -386,6 +386,13 @@ function keyMoments(g: ReviewGame, bad = 3): Moment[] {
   return [...worst, ...(good ? [good] : [])].sort((a, b) => a.turn - b.turn);
 }
 
+/** С какого хода в партии стоял план с той же целью. */
+function planSince(g: ReviewGame, m: Moment): number | undefined {
+  if (m.kind !== 'plan') return undefined;
+  const same = (g.moments ?? []).filter((x) => x.kind === 'plan' && x.planned.target === m.planned.target);
+  return same.length ? Math.min(...same.map((x) => x.turn)) : undefined;
+}
+
 function momentSlide(g: ReviewGame, m: Moment, tag?: string): Slide {
   const mt = momentText(m);
   const card = hasCard(m);
@@ -401,7 +408,7 @@ function momentSlide(g: ReviewGame, m: Moment, tag?: string): Slide {
         </span>
         <Words text={mt.title} small />
         {card ? (
-          <MomentCard m={m} />
+          <MomentCard m={m} since={m.kind === 'plan' ? planSince(g, m) : undefined} />
         ) : (
           <>
             <p className="rv-st-text">{mt.body}</p>
