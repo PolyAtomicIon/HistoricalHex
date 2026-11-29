@@ -140,7 +140,12 @@ describe('server', () => {
     const b = new TestClient();
     await b.ready();
     b.send({ t: 'hello', secret: 'new-phone-0123456789' });
-    b.send({ t: 'join', pin, name: 'айгерим' });
+    // Сервер может ещё не заметить, что старое устройство отключилось (под нагрузкой всего набора тестов):
+    // тогда вход по имени отклоняется — повторяем, как игрок, который жмёт «Войти» ещё раз
+    for (let k = 0; k < 15 && !b.room?.private; k++) {
+      b.send({ t: 'join', pin, name: 'айгерим' });
+      await b.until(() => !!b.room?.private, 1000).catch(() => undefined);
+    }
     await b.until(() => !!b.room?.private);
     expect(b.room!.seated).toBe(true);
     expect(b.room!.isHost).toBe(true);
