@@ -342,7 +342,8 @@ export function summarize(games: ReviewGame[], short: ReviewGameRow[]): ReviewSu
   if (!s.tips.length) s.tips = ['keep'];
   const st: StrengthCode[] = [];
   if (s.wins / Math.max(1, s.n) >= 0.4) st.push('wins');
-  if (s.longestRoad / n >= 0.3) st.push('roads');
+  // «мастер дорог» рядом с советом «много дорог» — противоречие, такую сильную сторону не показываем
+  if (s.longestRoad / n >= 0.3 && !s.tips.includes('roads')) st.push('roads');
   if (s.bankPort > 2 * s.bank4 && s.bankPort / n >= 2) st.push('ports');
   if (s.discards / n < 1.5 && games.length >= 3) st.push('hand');
   if (s.avgPips !== undefined && s.avgBest !== undefined && s.avgBest - s.avgPips < 3) st.push('start');

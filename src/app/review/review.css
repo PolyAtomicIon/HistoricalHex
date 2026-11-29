@@ -399,8 +399,17 @@ html[data-theme='light'] .rv-stories, html[data-theme='light'] .rv-hero { --rv-g
 
 .rv-st-why { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; width: 100%; }
 .rv-st-why li { padding: 16px 18px; border-radius: 20px; background: rgba(255, 255, 255, 0.12); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font: 800 19px/1.25 var(--f-display); text-align: left; }
+.rv-st-why li small { display: block; margin-top: 6px; font: 600 15px/1.4 var(--f-body, inherit); color: rgba(246, 243, 236, 0.82); }
+.rv-st-fact { margin: 0; padding: 10px 14px; border-radius: 16px; background: rgba(242, 181, 68, 0.16); font-size: 16px; line-height: 1.4; font-weight: 700; color: #f6f3ec; max-width: 34ch; }
+.rv-st-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.rv-st-facts li { padding: 12px 16px; border-radius: 18px; background: rgba(255, 255, 255, 0.12); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 16px; line-height: 1.4; text-align: left; color: rgba(246, 243, 236, 0.9); }
+.rv-st-facts li b { display: block; font: 800 13px/1.2 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; color: #f2b544; margin-bottom: 3px; }
+.rv-st-games { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.rv-st-games li { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 20px; background: rgba(255, 255, 255, 0.12); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); text-align: left; }
+.rv-st-games b { display: block; font: 800 19px/1.2 var(--f-display); }
+.rv-st-games small { display: block; margin-top: 2px; font-size: 15px; color: rgba(246, 243, 236, 0.75); }
 @media (prefers-reduced-motion: no-preference) {
-  .rv-st-why li, .rv-st-rules li, .rv-st-badge { animation: rv-slide 520ms var(--spring) both; }
+  .rv-st-why li, .rv-st-rules li, .rv-st-badge, .rv-st-games li, .rv-st-facts li { animation: rv-slide 520ms var(--spring) both; }
 }
 @keyframes rv-slide { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: none; } }
 .rv-st-rules { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; width: 100%; text-align: left; }

@@ -2,7 +2,7 @@
 
 import { L, en } from '../../i18n/l';
 import { getLang } from '../learn/lang';
-import type { ReviewGame, ReviewSummary, StrengthCode, TipCode, WhyCode } from '../../review/types';
+import type { ReviewGame, ReviewSummary, StrengthCode, TipCode, TurningPoint, WhyCode } from '../../review/types';
 
 export interface TipText {
   title: string;
@@ -154,6 +154,79 @@ export function whyText(c: WhyCode, g?: ReviewGame): string {
       return g && g.top - g.vp === 1
         ? L('Не хватило одного очка', 'Бір ұпай жетпеді', 'One point short')
         : L('Шёл рядом с победителем', 'Жеңімпазбен қатар жүрдің', 'Close behind the winner');
+  }
+}
+
+// ───────────────────────── факты с цифрами ─────────────────────────
+// Короткая причина («Не дошёл до города») — для списков. Для сторис к ней — факт из самой партии.
+
+const ru3 = (n: number, one: string, few: string, many: string) => (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
+const rw = (n: number, ru: [string, string, string], kz: string, e: [string, string]) => L(`${n} ${ru3(n, ...ru)}`, `${n} ${kz}`, en(n, ...e));
+const roadsN = (n: number) => rw(n, ['дорога', 'дороги', 'дорог'], 'жол', ['road', 'roads']);
+const housesN = (n: number) => rw(n, ['новый дом', 'новых дома', 'новых домов'], 'жаңа үй', ['new house', 'new houses']);
+const cardsN = (n: number) => rw(n, ['карту', 'карты', 'карт'], 'карта', ['card', 'cards']);
+const roundsN = (n: number) => rw(n, ['круг', 'круга', 'кругов'], 'айналым', ['round', 'rounds']);
+const pipsN = (n: number) => rw(n, ['точка', 'точки', 'точек'], 'нүкте', ['pip', 'pips']);
+const vpOn = (n: number) => L(`${n} ${n % 10 === 1 && n % 100 !== 11 ? 'очке' : 'очках'}`, `${n} ұпайда`, en(n, 'point', 'points'));
+
+const tp = <C extends TurningPoint['code']>(g: ReviewGame, c: C) => g.turning?.find((t): t is Extract<TurningPoint, { code: C }> => t.code === c);
+
+/** Факт с цифрами к причине — «Соперник построил город на 7-м круге, у тебя его не было». */
+export function whyFact(c: WhyCode, g: ReviewGame): string | undefined {
+  const fc = tp(g, 'firstCity');
+  const inc = tp(g, 'income');
+  switch (c) {
+    case 'weakStart':
+      return g.setupPips !== undefined && g.bestPips !== undefined
+        ? L('Под двумя первыми домами {a}, у лучших мест карты — {b}.', 'Алғашқы екі үй астында {a}, картаның ең жақсы орындарында — {b}.', 'Your first two houses had {a}; the best spots had {b}.', { a: pipsN(g.setupPips), b: pipsN(g.bestPips) })
+        : undefined;
+    case 'noCity':
+      return fc?.oppRound
+        ? L('{p} построил город на {o}-м круге. У тебя за {r} — ни одного.', '{p} қаланы {o}-айналымда салды. Сенде {r} ішінде — бірде-бір.', '{p} built a city in round {o}. You built none in {r}.', { p: fc.by?.name ?? L('Соперник', 'Қарсылас', 'A rival'), o: fc.oppRound, r: roundsN(g.rounds) })
+        : L('За {r} — ни одного города.', '{r} ішінде — бірде-бір қала жоқ.', 'No city in {r}.', { r: roundsN(g.rounds) });
+    case 'lateCity':
+      return g.firstCityRound
+        ? L('Твой первый город — на {a}-м круге', 'Бірінші қалаң — {a}-айналымда', 'Your first city came in round {a}', { a: g.firstCityRound }) +
+            (fc?.oppRound ? L(', у {p} — на {o}-м.', ', {p} — {o}-айналымда.', '; {p}’s in round {o}.', { p: fc.by?.name ?? L('соперника', 'қарсылас', 'a rival'), o: fc.oppRound }) : '.')
+        : undefined;
+    case 'roads':
+      return L('{r} — и всего {h}.', '{r} — бар болғаны {h}.', '{r} for just {h}.', { r: roadsN(g.road), h: housesN(g.sett) });
+    case 'lowProd':
+      return L('С бросков ты получил {a}, {p} — {b}.', 'Лақтырыстан сен {a} алдың, {p} — {b}.', 'You got {a} from rolls, {p} got {b}.', { a: cardsN(g.prod), p: inc?.top?.name ?? L('лидер', 'көшбасшы', 'the leader'), b: g.topProd });
+    case 'robbed': {
+      const r = tp(g, 'robbed');
+      return r ? L('Разбойник вставал на тебя {n} раз, ты потерял {s}.', 'Қарақшы саған {n} рет тұрды, {s} жоғалттың.', 'The robber hit you {n} times; you lost {s}.', { n: r.times, s: cardsN(r.stolen + r.blocked) }) : undefined;
+    }
+    case 'discards':
+      return L('На семёрках сгорело {n}.', 'Жетіде {n} күйді.', '{n} burned on sevens.', { n: cardsN(g.discards) });
+    default:
+      return undefined;
+  }
+}
+
+/** Самый долгий застой: «8 кругов стоял на 2 очках». */
+export function stallFact(g: ReviewGame): string | undefined {
+  const s = tp(g, 'stall');
+  return s && s.rounds >= 4 ? L('{r} подряд ты стоял на {v}.', '{r} қатарынан {v} тұрдың.', 'You sat on {v} for {r} in a row.', { r: roundsN(s.rounds), v: vpOn(s.vp) }) : undefined;
+}
+
+/** Доказательство совета из партии: что именно было в этой игре. */
+export function tipFact(c: TipCode, g: ReviewGame): string | undefined {
+  switch (c) {
+    case 'start':
+      return whyFact('weakStart', g);
+    case 'city':
+      return g.city ? whyFact('lateCity', g) : whyFact('noCity', g);
+    case 'roads':
+      return whyFact('roads', g);
+    case 'trade':
+      return g.offers ? L('{o} предложений обмена — согласились на {t}.', '{o} айырбас ұсынысы — {t} келісті.', '{o} trade offers, {t} accepted.', { o: g.offers, t: g.trades }) : undefined;
+    case 'discard':
+      return g.discards ? whyFact('discards', g) : undefined;
+    case 'robber':
+      return whyFact('robbed', g);
+    default:
+      return undefined;
   }
 }
 

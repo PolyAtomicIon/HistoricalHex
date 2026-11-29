@@ -11,7 +11,7 @@ import { haptic, sfx } from '../../fx';
 import { eraCoverMd } from '../era';
 import { Icon } from '../icons';
 import { EraPic, HexStrip, PointsHex, TipArt } from './Art';
-import { gamesWord, placeText, pointsWord, strengthText, tipForGame, tipText, whyText, winsWord } from './text';
+import { gamesWord, placeText, pointsWord, stallFact, strengthText, tipFact, tipForGame, tipText, whyFact, whyText, winsWord } from './text';
 
 interface Slide {
   key: string;
@@ -136,6 +136,9 @@ export function Stories({ data, single, period, onClose, onPage }: { data: Revie
 // ───────────────────────── слайды разбора за период ─────────────────────────
 
 function setSlides(data: ReviewData, period: string | undefined, onPage: () => void, onClose: () => void): Slide[] {
+  // Несколько выбранных партий — разбор по каждой с цифрами, а не общий обзор периода
+  if (!data.short.length && data.games.length === 1) return singleSlides(data.games[0], onPage, onClose);
+  if (!data.short.length && data.games.length >= 2 && data.games.length <= 3) return fewSlides(data, onPage, onClose);
   const s = data.summary;
   const all = [...data.games, ...data.short].sort((a, b) => a.finishedAt - b.finishedAt);
   const era = mostEra(all.map((g) => g.era));
@@ -302,52 +305,14 @@ function singleSlides(g: ReviewGame, onPage: () => void, onClose: () => void): S
       body: (
         <>
           <span className="rv-st-lbl">{L('Что решило партию', 'Ойынды не шешті', 'What decided it')}</span>
-          <ul className="rv-st-why">
-            {why.slice(0, 3).map((w, k) => (
-              <li key={w} style={{ animationDelay: `${250 + k * 180}ms` }}>
-                {whyText(w, g)}
-              </li>
-            ))}
-          </ul>
+          <WhyList g={g} why={why} />
         </>
       ),
     });
   }
   // Разбор по ходам: главная ошибка и лучший ход — «ход N: было так → лучше так»
-  const ms = g.moments ?? [];
-  const sev = (m: Moment) => (m.severity === 'mistake' ? 0 : m.severity === 'missed' ? 1 : 2);
-  const bad = ms.filter((m) => m.severity !== 'good').sort((a, b) => sev(a) - sev(b) || ('gap' in b ? b.gap : 0) - ('gap' in a ? a.gap : 0))[0];
-  const good = ms.find((m) => m.severity === 'good');
-  for (const m of [bad, good].filter((x): x is Moment => !!x)) {
-    const mt = momentText(m);
-    const dec = m.decision !== undefined ? g.play?.decisions[m.decision] : undefined;
-    out.push({
-      key: `moment-${m.kind}-${m.turn}`,
-      art: ART(MOMENT_ART[m.kind] ?? 'keep'),
-      ...(dec && g.play?.board ? { board: <StoryBoard play={g.play} d={dec} era={g.era} /> } : {}),
-      enter: () => (m.severity === 'good' ? (sfx.play('chime'), haptic('success')) : sfx.play('tudum')),
-      body: (
-        <>
-          <span className={`rv-st-lbl ${m.severity === 'good' ? 'gold' : ''}`}>
-            {m.severity === 'good' ? L('Сильный ход', 'Күшті жүріс', 'Strong move') : L('Ключевой момент', 'Шешуші сәт', 'Key moment')} · {m.turn ? L('ход {t}', '{t}-жүріс', 'turn {t}', { t: m.turn }) : L('расстановка', 'орналастыру', 'setup')}
-          </span>
-          <Words text={mt.title} />
-          <p className="rv-st-text">{mt.body}</p>
-          {mt.better && <p className="rv-st-better">{mt.better}</p>}
-          {dec && g.play?.board && dec.bestIndex !== dec.chosenIndex && (
-            <p className="rv-st-legend">
-              <span>
-                <i className="me" /> {L('твой ход', 'сенің жүрісің', 'your move')}
-              </span>
-              <span>
-                <i className="best" /> {L('лучше', 'жақсырақ', 'better')}
-              </span>
-            </p>
-          )}
-        </>
-      ),
-    });
-  }
+  const { bad, good } = keyMoments(g);
+  for (const m of [bad, good].filter((x): x is Moment => !!x)) out.push(momentSlide(g, m));
   const tip = tipForGame(g);
   const t = tipText(tip);
   out.push({
@@ -359,11 +324,170 @@ function singleSlides(g: ReviewGame, onPage: () => void, onClose: () => void): S
         <span className="rv-st-lbl">{L('Совет на следующую', 'Келесіге кеңес', 'Tip for next time')}</span>
         <Words text={t.title} />
         <TipArt code={tip} era={g.era} numbers={g.setupNumbers} />
+        {tipFact(tip, g) && <p className="rv-st-fact">{L('В этой партии: {f}', 'Бұл ойында: {f}', 'This game: {f}', { f: lc(tipFact(tip, g)!) })}</p>}
         <p className="rv-st-text">{t.text}</p>
       </>
     ),
   });
   out.push({ key: 'final', art: ART('final'), enter: () => sfx.play('chime'), body: <Final rules={[t.rule]} onPage={onPage} onClose={onClose} /> });
+  return out;
+}
+
+// ───────────────────────── 2–3 выбранные партии ─────────────────────────
+
+const lc = (x: string) => x[0].toLowerCase() + x.slice(1);
+const winnerOf = (g: ReviewGame) => g.turning?.find((t) => t.code === 'ahead' || t.code === 'sprint')?.by?.name;
+const sevRank = (m: Moment) => (m.severity === 'mistake' ? 0 : m.severity === 'missed' ? 1 : 2);
+
+/** Главная ошибка (с вариантом на карте — в первую очередь) и лучший ход партии. */
+function keyMoments(g: ReviewGame): { bad?: Moment; good?: Moment } {
+  const ms = g.moments ?? [];
+  const gap = (m: Moment) => ('gap' in m && typeof m.gap === 'number' ? m.gap : 0);
+  const onBoard = (m: Moment) => (m.decision !== undefined && g.play?.board ? 0 : 1);
+  const bad = ms.filter((m) => m.severity !== 'good').sort((a, b) => sevRank(a) - sevRank(b) || onBoard(a) - onBoard(b) || gap(b) - gap(a))[0];
+  const good = ms.find((m) => m.severity === 'good' && m.kind !== 'setup') ?? ms.find((m) => m.severity === 'good');
+  return { bad, good };
+}
+
+function momentSlide(g: ReviewGame, m: Moment, tag?: string): Slide {
+  const mt = momentText(m);
+  const dec = m.decision !== undefined ? g.play?.decisions[m.decision] : undefined;
+  return {
+    key: `moment-${g.id}-${m.kind}-${m.turn}`,
+    art: ART(MOMENT_ART[m.kind] ?? 'keep'),
+    ...(dec && g.play?.board ? { board: <StoryBoard play={g.play} d={dec} era={g.era} /> } : {}),
+    enter: () => (m.severity === 'good' ? (sfx.play('chime'), haptic('success')) : sfx.play('tudum')),
+    body: (
+      <>
+        <span className={`rv-st-lbl ${m.severity === 'good' ? 'gold' : ''}`}>
+          {tag ? `${tag} · ` : ''}
+          {m.severity === 'good' ? L('Сильный ход', 'Күшті жүріс', 'Strong move') : L('Ключевой момент', 'Шешуші сәт', 'Key moment')} · {m.turn ? L('ход {t}', '{t}-жүріс', 'turn {t}', { t: m.turn }) : L('расстановка', 'орналастыру', 'setup')}
+        </span>
+        <Words text={mt.title} />
+        <p className="rv-st-text">{mt.body}</p>
+        {mt.better && <p className="rv-st-better">{mt.better}</p>}
+        {dec && g.play?.board && dec.bestIndex !== dec.chosenIndex && (
+          <p className="rv-st-legend">
+            <span>
+              <i className="me" /> {L('твой ход', 'сенің жүрісің', 'your move')}
+            </span>
+            <span>
+              <i className="best" /> {L('лучше', 'жақсырақ', 'better')}
+            </span>
+          </p>
+        )}
+      </>
+    ),
+  };
+}
+
+/** Причины партии: коротко и под ней — цифры из этой партии. */
+function WhyList({ g, why }: { g: ReviewGame; why: ReviewGame['why'] }) {
+  const items = why.slice(0, 3).map((w) => ({ k: w as string, title: whyText(w, g), fact: whyFact(w, g) }));
+  const st = stallFact(g);
+  if (items.length > 2) items.length = 2;
+  if (st) items.push({ k: 'stall', title: L('Застой', 'Тоқырау', 'Stall'), fact: st });
+  return (
+    <ul className="rv-st-why">
+      {items.map((x, k) => (
+        <li key={x.k} style={{ animationDelay: `${250 + k * 180}ms` }}>
+          {x.title}
+          {x.fact && <small>{x.fact}</small>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function fewSlides(data: ReviewData, onPage: () => void, onClose: () => void): Slide[] {
+  const gs = [...data.games].sort((a, b) => a.finishedAt - b.finishedAt);
+  const s = data.summary;
+  const n = gs.length;
+  const out: Slide[] = [];
+  const losses = gs.filter((g) => !g.won).map((g) => g.top - g.vp);
+  const lossText = losses.length ? losses.slice(0, -1).join(', ') + (losses.length > 1 ? L(' и ', ' және ', ' and ') : '') + pointsWord(losses[losses.length - 1]) : '';
+  const tag = (k: number) => L('Партия {k} из {n}', '{n} ойынның {k}-сі', 'Game {k} of {n}', { k: k + 1, n });
+  out.push({
+    key: 'intro',
+    art: ART('intro'),
+    enter: () => sfx.play('whoosh'),
+    body: (
+      <>
+        <span className="rv-st-lbl">{L('Разбор: {n}', 'Талдау: {n}', 'Review: {n}', { n: gamesWord(n) })}</span>
+        <ul className="rv-st-games">
+          {gs.map((g, k) => (
+            <li key={g.id} style={{ animationDelay: `${200 + k * 160}ms` }}>
+              <EraPic era={g.era} place={g.place} size={52} />
+              <div>
+                <b>
+                  {placeText(g.place)} · {g.vp} {L('из', '/', 'of')} {g.top}
+                </b>
+                <small>{g.won ? L('ты дошёл первым', 'сен бірінші жеттің', 'you got there first') : L('победил {p}', '{p} жеңді', '{p} won', { p: winnerOf(g) ?? g.opponents.map((o) => o.name).join(', ') })}</small>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <Mentor
+          text={
+            losses.length
+              ? L('До победы не хватило {l}. Покажу по каждой партии, где ушли очки.', 'Жеңіске {l} жетпеді. Әр ойында ұпай қай жерде кеткенін көрсетемін.', 'You fell {l} short. I’ll show where the points went in each game.', { l: lossText })
+              : L('Все партии — победы. Посмотрим, что сработало.', 'Барлығы — жеңіс. Не жұмыс істегенін көрейік.', 'All wins. Let’s see what worked.')
+          }
+        />
+      </>
+    ),
+  });
+  gs.forEach((g, k) => {
+    const why = g.why.filter((w) => w !== 'win' && w !== 'winCities');
+    if (why.length || stallFact(g))
+      out.push({
+        key: `why-${g.id}`,
+        art: why[0] ? ART(WHY_ART[why[0]] ?? 'keep') : eraCoverMd(g.era),
+        enter: () => sfx.play('tudum'),
+        body: (
+          <>
+            <span className="rv-st-lbl">
+              {tag(k)} · {placeText(g.place)}
+            </span>
+            <Words text={L('Где ушли очки', 'Ұпай қайда кетті', 'Where the points went')} />
+            <WhyList g={g} why={why} />
+          </>
+        ),
+      });
+    const { bad, good } = keyMoments(g);
+    const m = bad ?? good;
+    if (m) out.push(momentSlide(g, m, tag(k)));
+  });
+  s.tips
+    .filter((c) => c !== 'keep')
+    .slice(0, 2)
+    .forEach((c, k, arr) => {
+      const t = tipText(c, s);
+      const facts = gs.map((g, i) => ({ i, f: tipFact(c, g) })).filter((x): x is { i: number; f: string } => !!x.f);
+      out.push({
+        key: `tip-${c}`,
+        art: ART(TIP_ART[c]),
+        enter: () => sfx.play('pop'),
+        body: (
+          <>
+            <span className="rv-st-lbl">{L('Совет {k} из {n}', '{n} кеңестің {k}-сі', 'Tip {k} of {n}', { k: k + 1, n: arr.length })}</span>
+            <Words text={t.title} />
+            {facts.length > 0 && (
+              <ul className="rv-st-facts">
+                {facts.map((x) => (
+                  <li key={x.i}>
+                    <b>{L('Партия {k}', '{k}-ойын', 'Game {k}', { k: x.i + 1 })}</b> {x.f}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="rv-st-text">{t.rule}</p>
+          </>
+        ),
+      });
+    });
+  const rules = s.tips.filter((c) => c !== 'keep').map((c) => tipText(c, s).rule);
+  out.push({ key: 'final', art: ART('final'), enter: () => sfx.play('chime'), body: <Final rules={rules.length ? rules : [tipText('keep').rule]} onPage={onPage} onClose={onClose} /> });
   return out;
 }
 
