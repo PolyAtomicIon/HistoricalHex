@@ -355,8 +355,14 @@
   position: sticky;
   bottom: 0;
   z-index: 1;
-  box-shadow: 0 -12px 24px rgba(10, 15, 22, 0.6);
+  /* непрозрачная, с мягким затуханием контента над ней — текст под кнопкой не просвечивает */
+  background: var(--surface);
+  color: var(--ink);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 -18px 22px 2px var(--surface), 0 4px 14px rgba(10, 15, 22, 0.18);
 }
+.finish-overlay .fin-review { margin-top: 4px; }
 
 .kz-tag {
   margin-right: 6px;

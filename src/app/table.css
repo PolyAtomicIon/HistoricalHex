@@ -1,16 +1,20 @@
 /* Итоги стола: гонка очков и награды. Лежит на тёмной стеклянной панели (телефон) или на тёмном фоне телевизора. */
 .table-res { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; text-align: center; }
 .table-res h3 { margin: 8px 0 0; font: 800 18px/1.2 var(--f-display); }
-.table-res .table-hint { margin: 0; font-size: 14px; line-height: 1.4; color: var(--muted, rgba(246, 243, 236, 0.7)); }
-.table-awards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; width: 100%; }
-.table-awards li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.08); text-align: left; min-width: 0; }
+.table-res .table-hint { margin: 0; font-size: 14px; line-height: 1.4; color: var(--ink-2); }
+.table-awards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; width: 100%; }
+.table-awards li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: rgba(var(--ink-rgb), 0.06); text-align: left; min-width: 0; }
 .ta-ic { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #fff; }
 .ta-ic svg { filter: none; }
 .ta-tx { display: flex; flex-direction: column; min-width: 0; }
-.ta-tx small { font-size: 12px; font-weight: 700; color: #f2b544; }
-.ta-tx b { font: 800 16px/1.2 var(--f-display); overflow-wrap: anywhere; }
-.ta-tx em { font-style: normal; font-size: 13px; line-height: 1.3; color: var(--muted, rgba(246, 243, 236, 0.7)); }
-.table-res .race figcaption { color: inherit; }
+.ta-tx small { font-size: 12px; font-weight: 800; color: #f2b544; }
+html[data-theme='light'] .ta-tx small { color: #b97a0c; }
+html[data-theme='light'] .table-res .race figcaption svg { color: #b97a0c; }
+.ta-tx b { font: 800 16px/1.2 var(--f-display); overflow-wrap: anywhere; color: var(--ink); }
+.ta-tx em { font-style: normal; font-size: 13px; line-height: 1.3; color: var(--ink-2); }
+.table-res .race figcaption { color: var(--ink); }
+.table-res .race .grid { stroke: rgba(var(--ink-rgb), 0.14); }
+.table-res .race figcaption svg { color: #d49a2a; }
 .table-res .race figcaption em, .table-res .race figcaption span.me b { color: inherit; }
 /* телевизор: крупно, в две-три колонки */
 .table-res.big { gap: 14px; }
@@ -44,4 +48,11 @@
   .table-res.big .ta-tx em { font-size: 13px; }
   .table-res.big .race figcaption { font-size: 15px; }
 }
-@media (max-width: 420px) { .table-awards, .table-res.big .table-awards { grid-template-columns: 1fr; } }
+@media (max-width: 420px) { .table-res.big .table-awards { grid-template-columns: 1fr; } }
+/* телефон: две колонки — карточка плотнее, имя не рвётся посреди слова */
+.table-res:not(.big) .table-awards li { gap: 8px; padding: 10px; }
+.table-res:not(.big) .ta-ic { width: 30px; height: 30px; }
+.table-res:not(.big) .ta-ic svg { width: 16px; height: 16px; }
+.table-res:not(.big) .ta-tx b { font-size: 15px; overflow-wrap: normal; word-break: keep-all; }
+.table-res:not(.big) .ta-tx small { font-size: 11px; }
+.table-res:not(.big) .ta-tx em { font-size: 12px; }

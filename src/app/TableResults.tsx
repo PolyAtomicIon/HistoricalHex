@@ -43,7 +43,8 @@ export function TableResults({ pub, me, big }: { pub: PublicState; me?: PlayerId
   const data = table && table.pin === room?.pin ? table.data : undefined;
   if (table && table.pin === room?.pin && !data) return null;
   const name = (pid: string) => pub.players[pid]?.name ?? '?';
-  const color = (pid: string) => PLAYER_HEX[pub.players[pid]?.color] ?? '#888';
+  // белый игрок на белой панели не виден — серо-бежевый, заметный в обеих темах
+  const color = (pid: string) => (pub.players[pid]?.color === 'white' ? '#a39b8b' : PLAYER_HEX[pub.players[pid]?.color] ?? '#888');
   const lines: RaceLine[] = (data?.players ?? [])
     .filter((p) => pub.players[p.pid])
     .map((p) => {
