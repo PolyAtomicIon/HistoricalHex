@@ -145,12 +145,14 @@ export function momentMark(play: GamePlay, m: Moment): (Mark & { pins: Pin[] }) 
     const step = dec?.step ?? stepAt(m.turn - 1);
     const mark = dec ? markFor(play, { ...dec, chosenIndex: dec.bestIndex }) : { step, ghosts: [], highlight: {}, recent: [] };
     const pins: Pin[] = [];
-    const planAt = m.planned.first?.target ?? m.planned.target;
-    if (planAt) {
-      const k = m.planned.first ? 'road' : m.planned.code === 'city' ? 'city' : m.planned.code === 'settlement' ? 'settlement' : m.planned.code === 'road' ? 'road' : null;
-      if (k) mark.ghosts = [...mark.ghosts, k === 'road' ? { edge: planAt, kind: 'road', color: 'red', broken: m.code === 'planBlocked' } : { vertex: planAt, kind: k, color: 'red', broken: m.code === 'planBlocked' }];
-      pins.push({ at: planAt, text: L('твой план', 'жоспарың', 'your plan'), tone: 'me' });
-    }
+    // План целиком: первая дорога и сама цель (поселение или город); подпись — на цели
+    const broken = m.code === 'planBlocked';
+    const goal = m.planned.target;
+    const goalKind = m.planned.code === 'city' ? 'city' : m.planned.code === 'settlement' ? 'settlement' : m.planned.code === 'road' ? 'road' : null;
+    if (m.planned.first?.target && m.planned.first.target !== goal) mark.ghosts = [...mark.ghosts, { edge: m.planned.first.target, kind: 'road', color: 'red', broken }];
+    if (goal && goalKind) mark.ghosts = [...mark.ghosts, goalKind === 'road' ? { edge: goal, kind: 'road', color: 'red', broken } : { vertex: goal, kind: goalKind, color: 'red', broken }];
+    const planAt = goal ?? m.planned.first?.target;
+    if (planAt) pins.push({ at: planAt, text: L('твой план', 'жоспарың', 'your plan'), tone: 'me' });
     if (m.best.target && m.best.target !== planAt) {
       const k = kindOf(m.best);
       if (k && !mark.ghosts.some((g) => g.edge === m.best.target || g.vertex === m.best.target)) mark.ghosts = [...mark.ghosts, k === 'road' ? { edge: m.best.target, kind: 'road', color: 'orange' } : { vertex: m.best.target, kind: k, color: 'orange' }];

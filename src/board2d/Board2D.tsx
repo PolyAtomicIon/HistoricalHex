@@ -668,23 +668,30 @@ function PinLabel({ x, y, text, tone, bounds }: { x: number; y: number; text: st
     // шрифт мог догрузиться позже — перемеряем
     void document.fonts?.ready.then(measure);
   }, [text]);
-  const h = S * 0.46;
+  const h = S * 0.44;
   const w = tw + S * 0.4;
   const [bx, by, bw] = bounds;
   const pad = S * 0.08;
+  // Плашка поднята над местом, чтобы не закрывать саму постройку; к месту ведёт линия
+  const lift = S * 1.05;
   const dx = Math.max(bx + pad - (x - w / 2), Math.min(0, bx + bw - pad - (x + w / 2)));
-  const below = y - S * 0.7 - h / 2 < by + pad;
-  const dy = below ? S * 0.7 : -S * 0.7;
-  const tx = Math.max(-w / 2 + h / 2, Math.min(w / 2 - h / 2, -dx));
-  const tail = below
-    ? `M ${tx - S * 0.09} ${-h / 2 + 1} L ${tx} ${-h / 2 - S * 0.12} L ${tx + S * 0.09} ${-h / 2 + 1} Z`
-    : `M ${tx - S * 0.09} ${h / 2 - 1} L ${tx} ${h / 2 + S * 0.12} L ${tx + S * 0.09} ${h / 2 - 1} Z`;
+  const below = y - lift - h / 2 < by + pad;
+  const dy = below ? lift : -lift;
+  const ring = S * 0.3;
+  // линия: от края плашки до кольца вокруг места (в координатах плашки)
+  const sx = Math.max(-w / 2 + h / 2, Math.min(w / 2 - h / 2, -dx));
+  const sy = below ? -h / 2 : h / 2;
+  const ex = -dx;
+  const ey = -dy;
+  const len = Math.hypot(ex - sx, ey - sy) || 1;
+  const kx = ex - ((ex - sx) / len) * ring;
+  const ky = ey - ((ey - sy) / len) * ring;
   return (
     <g transform={`translate(${x} ${y})`} className={`b2d-pin ${tone}`} aria-hidden>
-      <circle r={S * 0.27} className="pin-ring" />
+      <circle r={ring} className="pin-ring" />
       <Up>
         <g transform={`translate(${dx} ${dy})`}>
-          <path d={tail} className="pin-tail" />
+          <line x1={sx} y1={sy} x2={kx} y2={ky} className="pin-line" />
           <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} className="pin-bg" />
           <text ref={ref} y={0} dominantBaseline="central" textAnchor="middle" className="pin-tx">
             {text}
