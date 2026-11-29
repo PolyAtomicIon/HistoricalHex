@@ -668,8 +668,9 @@ function PinLabel({ x, y, text, tone, bounds }: { x: number; y: number; text: st
     // шрифт мог догрузиться позже — перемеряем
     void document.fonts?.ready.then(measure);
   }, [text]);
-  const h = S * 0.44;
-  const w = tw + S * 0.4;
+  // высота с запасом под хвостики букв (ң, қ, у) и заглавные с надстрочными знаками
+  const h = S * 0.56;
+  const w = tw + S * 0.44;
   const [bx, by, bw] = bounds;
   const pad = S * 0.08;
   // Плашка поднята над местом, чтобы не закрывать саму постройку; к месту ведёт линия
@@ -693,7 +694,7 @@ function PinLabel({ x, y, text, tone, bounds }: { x: number; y: number; text: st
         <g transform={`translate(${dx} ${dy})`}>
           <line x1={sx} y1={sy} x2={kx} y2={ky} className="pin-line" />
           <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} className="pin-bg" />
-          <text ref={ref} y={0} dominantBaseline="central" textAnchor="middle" className="pin-tx">
+          <text ref={ref} y={0} dy="0.34em" textAnchor="middle" className="pin-tx">
             {text}
           </text>
         </g>
