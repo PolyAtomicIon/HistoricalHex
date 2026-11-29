@@ -659,10 +659,21 @@ const loaded = new Set<string>();
 function PinLabel({ x, y, text, tone, bounds }: { x: number; y: number; text: string; tone: 'me' | 'best' | 'info'; bounds: number[] }) {
   const ref = useRef<SVGTextElement>(null);
   const [tw, setTw] = useState(text.length * S * 0.19);
+  // сдвиг по вертикали: центр настоящей рамки текста — в центр плашки (Safari и Chrome ставят базовую линию по-разному)
+  const [ty, setTy] = useState(S * 0.1);
   useLayoutEffect(() => {
     const measure = () => {
-      const w = ref.current?.getComputedTextLength();
+      const el = ref.current;
+      if (!el) return;
+      const w = el.getComputedTextLength();
       if (w) setTw(w);
+      try {
+        const bb = el.getBBox();
+        const cur = parseFloat(el.getAttribute('y') ?? '0') || 0;
+        if (bb.height) setTy(cur - (bb.y + bb.height / 2));
+      } catch {
+        /* не отрисован */
+      }
     };
     measure();
     // шрифт мог догрузиться позже — перемеряем
@@ -694,7 +705,7 @@ function PinLabel({ x, y, text, tone, bounds }: { x: number; y: number; text: st
         <g transform={`translate(${dx} ${dy})`}>
           <line x1={sx} y1={sy} x2={kx} y2={ky} className="pin-line" />
           <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} className="pin-bg" />
-          <text ref={ref} y={0} dy="0.34em" textAnchor="middle" className="pin-tx">
+          <text ref={ref} y={ty} textAnchor="middle" className="pin-tx">
             {text}
           </text>
         </g>
