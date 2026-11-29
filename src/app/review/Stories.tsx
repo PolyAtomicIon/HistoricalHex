@@ -6,7 +6,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { L } from '../../i18n/l';
 import type { Moment, MomentKind, ReviewData, ReviewGame, TipCode, WhyCode } from '../../review/types';
 import { momentText } from './momentText';
-import { MomentStoryBoard } from './ReplayBoard';
+import { MomentStoryBoard, momentMark, viewAt } from './ReplayBoard';
 import { MomentCard, hasCard } from './MomentCard';
 import { RACE_COLORS, RaceChart, type RaceLine } from './RaceChart';
 import { haptic, sfx } from '../../fx';
@@ -386,6 +386,13 @@ function keyMoments(g: ReviewGame, bad = 3): Moment[] {
   return [...worst, ...(good ? [good] : [])].sort((a, b) => a.turn - b.turn);
 }
 
+/** Где стоял разбойник в этот момент (для жетонов в карточке). */
+function robberAt(g: ReviewGame, m: Moment): string | undefined {
+  if (!g.play?.board) return undefined;
+  const mk = momentMark(g.play, m);
+  return mk ? viewAt(g.play, mk.step).robberHex : undefined;
+}
+
 /** С какого хода в партии стоял план с той же целью. */
 function planSince(g: ReviewGame, m: Moment): number | undefined {
   if (m.kind !== 'plan') return undefined;
@@ -408,7 +415,7 @@ function momentSlide(g: ReviewGame, m: Moment, tag?: string): Slide {
         </span>
         <Words text={mt.title} small />
         {card ? (
-          <MomentCard m={m} since={m.kind === 'plan' ? planSince(g, m) : undefined} />
+          <MomentCard m={m} since={m.kind === 'plan' ? planSince(g, m) : undefined} robber={robberAt(g, m)} />
         ) : (
           <>
             <p className="rv-st-text">{mt.body}</p>

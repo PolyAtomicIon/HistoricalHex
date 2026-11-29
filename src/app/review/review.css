@@ -676,3 +676,6 @@ html[data-theme='light'] .rv-stories, html[data-theme='light'] .rv-hero { --rv-g
 .mc-cost { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
 .mc-cost > span { display: inline-flex; align-items: center; gap: 1px; font-weight: 800; color: #f6f3ec; }
 .mc-x { line-height: 1.6; }
+.mc-tok.robbed { background: #d9cfb8; }
+.mc-tok.robbed b { text-decoration: line-through; text-decoration-thickness: 2px; opacity: 0.6; }
+.mc-tok.robbed svg { color: #c8312a; }

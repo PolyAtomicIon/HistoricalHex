@@ -407,7 +407,7 @@ export function Board2D(props: Board2DProps) {
               const pips = 6 - Math.abs(7 - h.number);
               const robbed = h.id === view.robberHex && !idleRobber;
               return (
-                <g key={h.id} transform={`translate(${c.x} ${c.y}) scale(${look.tokens})`} className={`token ${red ? 'red' : ''} ${robbed ? 'off' : ''}`}>
+                <g key={h.id} transform={`translate(${c.x} ${c.y}) scale(${look.tokens})`} className={`token ${red ? 'red' : ''} ${robbed ? 'off' : ''} ${robbed && props.hexMarks ? 'soft' : ''}`}>
                   <Up>
                   <circle className="tk-shadow" cx={0} cy={5} r={S * 0.29} />
                   <circle className="tk-face" r={S * 0.29} fill={`url(#${id('token')})`} />
@@ -463,15 +463,17 @@ export function Board2D(props: Board2DProps) {
           {(() => {
             const c = geo.hexPos.get(view.robberHex);
             if (!c || idleRobber) return null;
+            // В разборе (есть обводка гексов) разбойник маленький и в углу гекса — число под ним видно
+            const aside = !!props.hexMarks;
             return (
-              <g className="b2d-robber" style={{ transform: `translate(${c.x}px, ${c.y}px)` }}>
+              <g className="b2d-robber" style={{ transform: aside ? `translate(${c.x + S * 0.42}px, ${c.y - S * 0.3}px) scale(0.58)` : `translate(${c.x}px, ${c.y}px)` }}>
                 <Up>
                 <g key={view.robberHex} className="rb-land">
                   <ellipse className="rb-shadow" cx={0} cy={S * 0.06} rx={S * 0.36} ry={S * 0.36} />
                   <circle className="rb-halo" r={S * 0.5} fill={`url(#${id('halo')})`} />
                   <circle className="rb-ring" r={S * 0.34} />
                   <image href={robberSrc} x={-S * 0.38} y={-S * 0.42} width={S * 0.76} height={S * 0.76} />
-                  {robbedHex?.number !== undefined && robbedHex.terrain !== 'desert' && (
+                  {!aside && robbedHex?.number !== undefined && robbedHex.terrain !== 'desert' && (
                     <g className="rb-badge" transform={`translate(0 ${-S * 0.52}) scale(0.8)`}>
                       <rect x={-S * 0.46} y={-S * 0.17} width={S * 0.92} height={S * 0.34} rx={S * 0.17} />
                       <image href={eraIcon(era, `res-${TERRAIN_RESOURCE[robbedHex.terrain as Exclude<Terrain, 'desert'>]}`)} x={-S * 0.42} y={-S * 0.15} width={S * 0.3} height={S * 0.3} />
@@ -583,7 +585,12 @@ export function Board2D(props: Board2DProps) {
               return l ? { x: l.x1, y: l.y1 } : undefined;
             })();
             if (!p) return null;
-            return <PinLabel key={`pin${k}`} x={p.x} y={p.y} text={pin.text} tone={pin.tone} bounds={vb.current} />;
+            // числа обведённых гексов и другие места подписей — их плашка не закрывает
+            const avoid = [
+              ...(props.hexMarks ?? []).map((m) => geo.hexPos.get(m.hex)).filter((c): c is { x: number; y: number } => !!c),
+              ...(props.pins ?? []).filter((_, j) => j !== k).map((o) => geo.vertexPos.get(o.at) ?? geo.hexPos.get(o.at)).filter((c): c is { x: number; y: number } => !!c),
+            ];
+            return <PinLabel key={`pin${k}`} x={p.x} y={p.y} text={pin.text} tone={pin.tone} bounds={vb.current} avoid={avoid} />;
           })}
 
           {/* Место события (куда смотреть) */}
@@ -666,7 +673,7 @@ function useImages(urls: string[]): Set<string> {
 const loaded = new Set<string>();
 
 /** Подпись на поле: плашка по реальной ширине текста, внутри рамки поля; у верхнего края — под точкой. */
-function PinLabel({ x, y, text, tone, bounds }: { x: number; y: number; text: string; tone: 'me' | 'best' | 'info'; bounds: number[] }) {
+function PinLabel({ x, y, text, tone, bounds, avoid = [] }: { x: number; y: number; text: string; tone: 'me' | 'best' | 'info'; bounds: number[]; avoid?: { x: number; y: number }[] }) {
   const ref = useRef<SVGTextElement>(null);
   const [tw, setTw] = useState(text.length * S * 0.19);
   // сдвиг по вертикали: центр настоящей рамки текста — в центр плашки (Safari и Chrome ставят базовую линию по-разному)
@@ -696,9 +703,36 @@ function PinLabel({ x, y, text, tone, bounds }: { x: number; y: number; text: st
   const pad = S * 0.08;
   // Плашка поднята над местом, чтобы не закрывать саму постройку; к месту ведёт линия
   const lift = S * 1.05;
-  const dx = Math.max(bx + pad - (x - w / 2), Math.min(0, bx + bw - pad - (x + w / 2)));
-  const below = y - lift - h / 2 < by + pad;
-  const dy = below ? lift : -lift;
+  const [, , , bh] = bounds;
+  // Варианты места плашки: сверху, снизу, сверху/снизу со сдвигом вбок. Берём тот, что внутри поля
+  // и закрывает меньше всего чисел (жетон ≈ круг радиусом 0.32 вокруг центра гекса)
+  const clampX = (d: number) => Math.max(bx + pad - (x + d - w / 2), Math.min(0, bx + bw - pad - (x + d + w / 2))) + d;
+  const hits = (cx: number, cy: number) =>
+    avoid.filter((a) => {
+      const qx = Math.max(cx - w / 2, Math.min(a.x, cx + w / 2));
+      const qy = Math.max(cy - h / 2, Math.min(a.y, cy + h / 2));
+      return Math.hypot(a.x - qx, a.y - qy) < S * 0.27;
+    }).length;
+  // перебор: высоты над/под местом и сдвиги вбок; без перекрытий лучше, из них — ближе к месту и выше
+  const cand: { dx: number; dy: number; score: number }[] = [];
+  for (const k of [1.05, 1.6, 0.75, 2.1])
+    for (const sgn of [-1, 1])
+      for (const sx of [0, -0.5, 0.5, -1, 1]) {
+        const dy = sgn * lift * (k / 1.05);
+        if (y + dy - h / 2 < by + pad || y + dy + h / 2 > by + bh - pad) continue;
+        const dx = clampX(sx * w);
+        // линия от места к плашке тоже не должна идти через число
+        const cross = avoid.filter((p0) => {
+          const ex = dx, ey = dy, L2 = ex * ex + ey * ey || 1;
+          const t = Math.max(0, Math.min(1, ((p0.x - x) * ex + (p0.y - y) * ey) / L2));
+          return Math.hypot(p0.x - (x + t * ex), p0.y - (y + t * ey)) < S * 0.24;
+        }).length;
+        cand.push({ dx, dy, score: hits(x + dx, y + dy) * 1000 + cross * 400 + Math.hypot(dx, dy) + (sgn > 0 ? 8 : 0) });
+      }
+  const pick = cand.sort((a, b) => a.score - b.score)[0] ?? { dx: clampX(0), dy: y - lift - h / 2 < by + pad ? lift : -lift };
+  const dx = pick.dx;
+  const dy = pick.dy;
+  const below = dy > 0;
   const ring = S * 0.3;
   // линия: от края плашки до кольца вокруг места (в координатах плашки)
   const sx = Math.max(-w / 2 + h / 2, Math.min(w / 2 - h / 2, -dx));

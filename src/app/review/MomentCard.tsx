@@ -109,16 +109,17 @@ const via = (o: DecisionOption) => (o.trade ? L('обмен с {p}', '{p}-мен
 const pipsN = (n: number) => L(`${n} ${n % 10 === 1 && n % 100 !== 11 ? 'точка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'точки' : 'точек'}`, `${n} нүкте`, `${n} pips`);
 
 /** Гексы места или разбойника — жетонами как на поле: значок ресурса и число. Те же гексы обведены на карте. */
-function Tokens({ o, what }: { o: DecisionOption; what?: string }) {
+function Tokens({ o, what, robber }: { o: DecisionOption; what?: string; robber?: string }) {
   const hexes = o.spot ? o.spot.hexes.filter((h) => h.res) : o.hex?.res ? [o.hex] : [];
   if (!hexes.length) return <>{short(o)}</>;
   return (
     <span className="mc-tokens">
       {what && <span className="mc-what">{what}</span>}
       {hexes.map((h) => (
-        <span key={h.id} className="mc-tok">
+        <span key={h.id} className={`mc-tok ${h.id === robber && o.code !== 'hex' ? 'robbed' : ''}`} title={h.id === robber ? L('под разбойником', 'қарақшы астында', 'under the robber') : undefined}>
           <ResIcon r={h.res!} size={20} />
           <b className={h.number === 6 || h.number === 8 ? 'hot' : ''}>{h.number}</b>
+          {h.id === robber && o.code !== 'hex' && <Icon name="ban" size={14} />}
         </span>
       ))}
       {o.spot && <em>{pipsN(o.spot.pips)}</em>}
@@ -128,7 +129,8 @@ function Tokens({ o, what }: { o: DecisionOption; what?: string }) {
 }
 const what = (o: DecisionOption) => (o.code === 'city' ? L('город', 'қала', 'city') : o.code === 'settlement' ? L('поселение', 'қоныс', 'settlement') : undefined);
 /** Текст строки: у мест и разбойника — жетоны гексов, иначе короткое название. */
-const cell = (o: DecisionOption): ReactNode => (o.spot || o.hex ? <Tokens o={o} what={what(o)} /> : short(o));
+let robberNow: string | undefined;
+const cell = (o: DecisionOption): ReactNode => (o.spot || o.hex ? <Tokens o={o} what={what(o)} robber={robberNow} /> : short(o));
 
 const short = (o: DecisionOption): string => {
   switch (o.code) {
@@ -155,7 +157,8 @@ const short = (o: DecisionOption): string => {
 export const hasCard = (m: Moment) => m.kind === 'option' || m.kind === 'robber' || m.kind === 'plan' || m.kind === 'goodOption' || m.kind === 'setup';
 
 /** since — с какого хода в разборе этот же план (та же цель). */
-export function MomentCard({ m, since }: { m: Moment; since?: number }) {
+export function MomentCard({ m, since, robber }: { m: Moment; since?: number; /** Гекс разбойника в этот момент. */ robber?: string }) {
+  robberNow = robber;
   const you = L('Ты', 'Сен', 'You');
   const better = L('Лучше', 'Жақсырақ', 'Better');
   let rows: ReactNode;
