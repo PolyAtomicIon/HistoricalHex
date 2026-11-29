@@ -10,7 +10,9 @@ import { Icon } from '../icons';
 import { AskAi, GameCard, ReviewPage } from './ReviewPage';
 import { GamePage } from './GamePage';
 import { Stories } from './Stories';
-import { fmtDay, gamesWord, winsWord } from './text';
+import { fmtDay, gamesWord, placeText, whyText, winsWord } from './text';
+import { momentText } from './momentText';
+import { eraThumb } from '../era';
 
 type Preset = 'week' | 'last' | 'month' | 'custom' | 'pick';
 const DAY = 86_400_000;
@@ -39,6 +41,9 @@ export function ReviewHub({ onClose }: { onClose: () => void }) {
   /** Открытая партия (разбор по ходам) и откуда в неё пришли. */
   const [gameRow, setGameRow] = useState<ReviewGameRow | undefined>();
   const [gameFrom, setGameFrom] = useState<'hub' | 'page'>('hub');
+  const [filter, setFilter] = useState<'all' | 'won' | 'lost' | 'hard'>('all');
+  const [shown, setShown] = useState(8);
+  const [aiOpen, setAiOpen] = useState(false);
   const openGame = (r: ReviewGameRow, from: 'hub' | 'page') => {
     setGameRow(r);
     setGameFrom(from);
@@ -132,7 +137,10 @@ export function ReviewHub({ onClose }: { onClose: () => void }) {
     ['custom', L('Период', 'Кезең', 'Dates')],
     ['pick', L('Выбрать', 'Таңдау', 'Pick')],
   ];
-  const listRows = preset === 'pick' ? rows : chosen;
+  const baseRows = preset === 'pick' ? rows : chosen;
+  const listRows = baseRows.filter((r) => (filter === 'won' ? r.won : filter === 'lost' ? !r.won : filter === 'hard' ? r.opponents.some((o) => o.bot === 'hard') : true));
+  const shownRows = listRows.slice(0, shown);
+  const latest = rows[0];
 
   return (
     <div className="rv-layer">
@@ -144,7 +152,11 @@ export function ReviewHub({ onClose }: { onClose: () => void }) {
           <h1 className="display">{L('Разбор партий', 'Ойындарды талдау', 'Game review')}</h1>
         </header>
 
+        {latest && <LatestCard row={latest} onOpen={() => openGame(latest, 'hub')} />}
+
         <Progress rows={rows} />
+
+        <span className="rv-lbl">{L('Разбор за период', 'Кезең бойынша талдау', 'Review a period')}</span>
 
         <div className="rv-presets" role="tablist">
           {presets.map(([p, label]) => (
@@ -157,6 +169,7 @@ export function ReviewHub({ onClose }: { onClose: () => void }) {
                 sfx.play('tick');
                 haptic('tap');
                 setPreset(p);
+                setShown(8);
               }}
             >
               {label}
@@ -191,14 +204,50 @@ export function ReviewHub({ onClose }: { onClose: () => void }) {
           )}
         </div>
 
-        {data && data.games.length > 0 && <AskAi ids={ids} hasFull />}
+        {data && data.games.length > 0 && (
+          <div className="rv-ai-wrap">
+            <button className="rv-ai-toggle" onClick={() => setAiOpen((x) => !x)} aria-expanded={aiOpen}>
+              <span>
+                <b>{L('Разобрать с ИИ', 'ЖИ-мен талдау', 'Review with AI')}</b>
+                <small>ChatGPT · Claude</small>
+              </span>
+              <Icon name={aiOpen ? 'up' : 'down'} size={18} />
+            </button>
+            {aiOpen && <AskAi ids={ids} hasFull />}
+          </div>
+        )}
 
         <section className="rv-sec">
-          <span className="rv-lbl">{preset === 'pick' ? L('Все партии', 'Барлық ойын', 'All games') : L('Партии', 'Ойындар', 'Games')}</span>
+          <div className="rv-sec-row">
+            <span className="rv-lbl">{preset === 'pick' ? L('Все партии', 'Барлық ойын', 'All games') : L('Партии', 'Ойындар', 'Games')}</span>
+            <small className="rv-cap">{listRows.length}</small>
+          </div>
+          <div className="rv-filters" role="group">
+            {(
+              [
+                ['all', L('Все', 'Бәрі', 'All')],
+                ['won', L('Победы', 'Жеңістер', 'Wins')],
+                ['lost', L('Поражения', 'Жеңілістер', 'Losses')],
+                ['hard', L('Сложные боты', 'Қиын боттар', 'Hard bots')],
+              ] as [typeof filter, string][]
+            ).map(([f, label]) => (
+              <button
+                key={f}
+                className={filter === f ? 'on' : ''}
+                aria-pressed={filter === f}
+                onClick={() => {
+                  setFilter(f);
+                  setShown(8);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           {!reviewList && <p className="rv-cap">{L('Загружаем…', 'Жүктелуде…', 'Loading…')}</p>}
           {reviewList && !listRows.length && <p className="rv-cap">{L('За этот период партий нет. Сыграй — и разбор появится здесь.', 'Бұл кезеңде ойын жоқ. Ойна — талдау осында шығады.', 'No games in this period. Play one and the review shows up here.')}</p>}
           <div className="rv-games">
-            {listRows.map((r) => (
+            {shownRows.map((r) => (
               <GameCard
                 key={r.id}
                 row={r}
@@ -219,10 +268,51 @@ export function ReviewHub({ onClose }: { onClose: () => void }) {
               />
             ))}
           </div>
+          {listRows.length > shown && (
+            <button className="btn wide" onClick={() => setShown((n) => n + 12)}>
+              {L('Показать ещё {n}', 'Тағы {n} көрсету', 'Show {n} more', { n: Math.min(12, listRows.length - shown) })}
+            </button>
+          )}
         </section>
       </div>
     </div>
   );
+}
+
+/** Последняя партия — сверху хаба: одно касание до разбора по ходам. */
+function LatestCard({ row, onOpen }: { row: ReviewGameRow; onOpen: () => void }) {
+  const { status, reviews } = useConn();
+  useEffect(() => {
+    if (status === 'online' && row.full && !reviews?.[row.id]) conn.send({ t: 'review', ids: [row.id] });
+  }, [status, row.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const g = reviews?.[row.id]?.games[0];
+  const worst = [...(g?.moments ?? [])].filter((m) => m.severity !== 'good').sort((a, b) => (a.severity === 'mistake' ? -1 : 1) - (b.severity === 'mistake' ? -1 : 1))[0];
+  const ago = agoText(row.finishedAt);
+  return (
+    <button className="rv-latest" onClick={onOpen}>
+      <span className="rv-latest-pic" style={{ backgroundImage: `url(${eraThumb(row.era)})` }} aria-hidden />
+      <span className="rv-latest-tx">
+        <small>
+          {L('Последняя партия', 'Соңғы ойын', 'Latest game')} · {ago}
+        </small>
+        <b>
+          {placeText(row.place)} · {row.vp}:{row.top}
+        </b>
+        <span className="rv-latest-why">{worst ? `${worst.severity === 'mistake' ? L('Ошибка', 'Қате', 'Mistake') : L('Упущено', 'Жіберілді', 'Missed')}: ${momentText(worst).title}` : g ? (g.why[0] ? whyText(g.why[0], g) : '') : row.full ? L('Разбираем…', 'Талдап жатырмыз…', 'Analysing…') : ''}</span>
+        <span className="rv-latest-go">
+          {L('Разобрать по ходам', 'Жүріс бойынша талдау', 'Move-by-move review')} <Icon name="next" size={16} />
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function agoText(t: number): string {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 60) return L('{n} мин назад', '{n} мин бұрын', '{n} min ago', { n: Math.max(1, m) });
+  const h = Math.round(m / 60);
+  if (h < 24) return L('{n} ч назад', '{n} сағ бұрын', '{n} h ago', { n: h });
+  return fmtDay(t);
 }
 
 
