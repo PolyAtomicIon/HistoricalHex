@@ -174,3 +174,24 @@ describe('домашние правила карт развития', () => {
     expect(victoryPoints(s, 'a')).toBe(before + 1);
   });
 });
+
+describe('вид карт для клиента', () => {
+  it('старая карта не «новая», даже когда её сейчас нельзя сыграть (до броска, после другой карты)', () => {
+    let s = skipSetup(newGame(3));
+    s.turn = 7;
+    giveCard(s, 'a', 'knight', 3);
+    giveCard(s, 'a', 'monopoly', 3);
+    // до броска: нельзя, но карта не куплена в этот ход
+    expect(s.phase).toBe('roll');
+    let k = toPrivateView(s, 'a').devCards.find((c) => c.type === 'knight')!;
+    expect([k.playable, k.isNew]).toEqual([false, false]);
+    // после другой карты (одна за ход): воин тоже не «новый»
+    s.phase = 'main';
+    s = act(s, 'a', { type: 'playMonopoly', resource: 'ore' });
+    k = toPrivateView(s, 'a').devCards.find((c) => c.type === 'knight')!;
+    expect([k.playable, k.isNew]).toEqual([false, false]);
+    // с правилом «несколько карт за ход» — играется
+    s.settings.multiDev = true;
+    expect(toPrivateView(s, 'a').devCards.find((c) => c.type === 'knight')!.playable).toBe(true);
+  });
+});

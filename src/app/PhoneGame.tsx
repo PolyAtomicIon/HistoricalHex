@@ -102,6 +102,10 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
   const meP = pub.players[me];
   const current = pub.order[pub.current];
   const myTurn = current === me && pub.phase !== 'finished';
+  // Карта развития уже сыграна в этот ход и больше нельзя (по правилам комнаты «несколько карт за ход» — можно)
+  const devDone = !!pub.devCardPlayed && !pub.settings?.multiDev;
+  // Карты играются только после броска (сервер так же проверяет)
+  const devPhase = myTurn && pub.phase === 'main' && !devDone;
   // DEV: подставить награды, чтобы проверить значки и подсветку магистрали в крайних случаях
   const [awardDbg, setAwardDbg] = useState<{ r?: string; a?: string } | null>(null);
   if (import.meta.env.DEV) (window as unknown as { __awards: (r?: string, a?: string) => void }).__awards = (r, a) => setAwardDbg({ r, a });
@@ -464,7 +468,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
     wasBlocked.current = k;
   }, [blocked, pub.robberHex]); // eslint-disable-line react-hooks/exhaustive-deps
   const readyCard =
-    myTurn && (pub.phase === 'roll' || pub.phase === 'main') && !pub.devCardPlayed
+    devPhase
       ? priv.devCards.find((c) => c.playable && c.type !== 'victoryPoint')?.type
       : undefined;
   const planReady = myTurn && pub.phase === 'main' && checked.length > 0 && checked[0].status === 'ready';
@@ -804,8 +808,9 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
         <DevCards
           priv={priv}
           pack={pack}
-          canPlay={myTurn && (pub.phase === 'roll' || pub.phase === 'main') && !pub.devCardPlayed}
-          played={myTurn && !!pub.devCardPlayed}
+          canPlay={devPhase}
+          played={myTurn && devDone}
+          why={!myTurn ? 'turn' : pub.phase === 'roll' ? 'roll' : devDone ? 'played' : pub.phase !== 'main' ? 'busy' : undefined}
           busy={busy}
           onPlay={(t) => {
             if (t === 'yearOfPlenty') return setSheet('plenty');
@@ -965,7 +970,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
                 </span>
               </span>
             </div>
-            {priv.devCards.some((c) => c.type === 'knight' && c.playable) && myTurn && !pub.devCardPlayed && (
+            {priv.devCards.some((c) => c.type === 'knight' && c.playable) && myTurn && !devDone && (
               <button
                 className="btn primary wide"
                 onClick={() => {
@@ -1794,7 +1799,7 @@ function Actions(props: {
     return () => clearTimeout(t);
   }, [myTurn, pub.phase, pub.turn]);
   const playable = priv.devCards.filter((c) => c.playable && c.type !== 'victoryPoint').length;
-  const canPlayNow = myTurn && (pub.phase === 'roll' || pub.phase === 'main') && !pub.devCardPlayed && playable > 0;
+  const canPlayNow = myTurn && pub.phase === 'main' && !(!!pub.devCardPlayed && !pub.settings?.multiDev) && playable > 0;
   const cardsBtn = (
     <button className={`btn ${canPlayNow ? 'glow' : ''}`} onClick={() => openSheet('dev')}>
       <Icon name="cards" /> {L('Карты', 'Карталар', 'Cards')}
@@ -2110,6 +2115,7 @@ function DevCards({
   pack,
   canPlay,
   played,
+  why,
   busy,
   onPlay,
 }: {
@@ -2117,6 +2123,8 @@ function DevCards({
   pack: LorePack;
   canPlay: boolean;
   played: boolean;
+  /** Почему сейчас сыграть нельзя (кроме «куплена в этот ход»). */
+  why?: 'turn' | 'roll' | 'played' | 'busy';
   busy: boolean;
   onPlay: (t: DevCardType) => void;
 }) {
@@ -2131,12 +2139,13 @@ function DevCards({
     );
   const groups = DEV_ORDER.map((t) => {
     const cards = priv.devCards.filter((c) => c.type === t);
-    return { t, n: cards.length, ready: cards.some((c) => c.playable) };
+    // fresh — все карты этого вида куплены в этот ход; ready — есть карта, которую сервер даёт сыграть прямо сейчас
+    return { t, n: cards.length, ready: cards.some((c) => c.playable), fresh: cards.every((c) => c.isNew) };
   }).filter((g) => g.n > 0);
   return (
     <div className="list">
       {played && <p className="faint small center">{L('В этот ход карта уже сыграна — следующая в следующий ход.', 'Бұл жүрісте карта ойналып қойды — келесісі келесі жүрісте.', 'A card was already played this turn — the next one next turn.')}</p>}
-      {groups.map(({ t, n, ready }) => {
+      {groups.map(({ t, n, ready, fresh }) => {
         const info = pack.devCards[t];
         const usable = t !== 'victoryPoint' && ready && canPlay;
         return (
@@ -2151,7 +2160,17 @@ function DevCards({
               <div className="dc-flavor">{info.flavor}</div>
               {t !== 'victoryPoint' && (
                 <button className="btn primary dc-btn" disabled={!usable || busy} onClick={() => onPlay(t)}>
-                  {ready ? (canPlay ? L('Сыграть', 'Ойнау', 'Play') : L('Сыграть можно в свой ход', 'Өз жүрісіңде ойнауға болады', 'Playable on your turn')) : L('Куплена в этот ход — со следующего', 'Осы жүрісте сатып алынған — келесіден бастап', 'Bought this turn — playable from the next')}
+                  {usable
+                    ? L('Сыграть', 'Ойнау', 'Play')
+                    : fresh
+                      ? L('Куплена в этот ход — со следующего', 'Осы жүрісте сатып алынған — келесіден бастап', 'Bought this turn — playable from the next')
+                      : why === 'turn'
+                        ? L('Сыграть можно в свой ход', 'Өз жүрісіңде ойнауға болады', 'Playable on your turn')
+                        : why === 'roll'
+                          ? L('Сначала брось кубики', 'Алдымен сүйек лақтыр', 'Roll the dice first')
+                          : why === 'played'
+                            ? L('Одна карта за ход — уже сыграна', 'Бір жүрісте бір карта — ойналды', 'One card per turn — already played')
+                            : L('Сначала закончи действие', 'Алдымен әрекетті аяқта', 'Finish the current action first')}
                 </button>
               )}
             </div>
