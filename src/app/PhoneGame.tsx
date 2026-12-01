@@ -1877,9 +1877,17 @@ function Actions(props: {
               <Icon name="castle" className="i" size={24} />
               <Cost cost={COSTS.city} />
             </button>
-            <button className="act" disabled={!dev || busy} onClick={() => void send({ type: 'buyDevCard' })} aria-label={L('Купить карту развития', 'Даму картасын сатып алу', 'Buy a development card')} title={L('Карта развития', 'Даму картасы', 'Development card')}>
+            <button
+              className="act act-dev"
+              disabled={!dev || busy}
+              onClick={() => void send({ type: 'buyDevCard' })}
+              aria-label={pub.devDeckCount > 0 ? L('Купить карту развития, осталось {n}', 'Даму картасын сатып алу, {n} қалды', 'Buy a development card, {n} left', { n: pub.devDeckCount }) : L('Карты развития закончились', 'Даму карталары бітті', 'No development cards left')}
+              title={pub.devDeckCount > 0 ? L('Карта развития · осталось {n}', 'Даму картасы · {n} қалды', 'Development card · {n} left', { n: pub.devDeckCount }) : L('Карты развития закончились', 'Даму карталары бітті', 'No development cards left')}
+            >
               <Icon name="cards" className="i" size={24} />
-              <Cost cost={COSTS.devCard} />
+              {pub.devDeckCount > 0 ? <Cost cost={COSTS.devCard} /> : <span className="act-empty">{L('закончились', 'бітті', 'none left')}</span>}
+              {/* колода кончается — показываем остаток, чтобы пустая колода не была сюрпризом */}
+              {pub.devDeckCount > 0 && pub.devDeckCount <= 5 && <span className="act-left">{pub.devDeckCount}</span>}
             </button>
           </div>
           <div className="actions">
