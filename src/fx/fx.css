@@ -628,7 +628,7 @@ body.fx-shake > *:not([data-fx-portal]):not(script):not(style) {
 .threat-banner b {
   font-size: 17px;
   font-weight: 800;
-  color: #ffd3cd;
+  color: var(--bad-text, #ff9a8a);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
