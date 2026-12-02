@@ -7987,8 +7987,9 @@ html.lite .hub-hero-img { animation: none; }
 /* карточки поверх карты — плотные: сквозь них не видно домов и гаваней */
 .tw-face, .tt, .spot-card, .ms-row { background: rgba(var(--sd2), 0.94) !important; }
 html[data-theme='light'] :is(.tw-face, .tt, .spot-card, .ms-row) { background: rgba(255, 255, 255, 0.96) !important; }
-@media (max-width: 899px) { .roll-chip.away { display: none; } }
-@media (min-width: 900px) {
+@media (max-width: 599px) { .roll-chip.away { display: none; } }
+@media (min-width: 600px) {
+  .pbar { max-width: calc(100% - 210px); }
   .hud-top { align-items: center; }
   .hud-top > .roll-chip { position: static; min-height: 58px; min-width: 58px; justify-content: center; }
   .hud-btns { align-items: center; }
@@ -8009,9 +8010,6 @@ html[data-theme='light'] :is(.tw-face, .tt, .spot-card, .ms-row) { background: r
 .rbc-blocked > small { font-size: 13px; color: var(--ink-2); }
 .rbc-blocked > span { display: flex; flex-wrap: wrap; gap: 8px 14px; }
 .rbc-p { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
-/* телефон: плашки под статусом не наползают на число хода слева */
-@media (max-width: 899px) { .hud-stack { gap: 10px; } .hud-stack > .status-pill { min-height: 46px; display: flex; align-items: center; } }
-
 /* Карточка игрока: плотная, награды отдельной строкой, «Бан» не налезает */
 .focus-card { background: rgba(var(--sd2), 0.96) !important; }
 .fc-row .fc-ban { flex: none; }
@@ -8026,3 +8024,31 @@ html[data-theme='light'] .fc-awards { color: #7a5200; }
 .pc-dc { position: absolute; left: -8px; bottom: -5px; min-width: 14px; height: 18px; padding: 0 3px; border-radius: 4px; display: grid; place-items: center; font: 800 11px/1 var(--f-ui, system-ui); font-variant-numeric: tabular-nums; background: #f2c14e; color: #2a1d00; }
 .pc-dc.zero { opacity: 0.55; }
 @media (min-width: 900px) { .pbar.compact .pcell { flex: 0 0 72px; } }
+
+/* ═══ Телефон: число · чей ход · таймер · статистика — одна полоса шириной с верх экрана ═══ */
+@media (max-width: 599px) {
+  .hud-top { z-index: 7; gap: 8px; }
+  .hud-stack { left: 10px; right: 10px; gap: 6px; top: calc(var(--safe-t) + 10px + max(58px, var(--pbar-h, 58px)) + 6px); }
+  .hud-stack > .status-pill, .hud-stack > .status-pill.ticker {
+    box-sizing: border-box; width: 100%; max-width: 100%; height: 44px; min-height: 0; padding: 0 48px 0 16px; border-radius: 22px;
+    display: flex; align-items: center; justify-content: flex-start; gap: 8px; text-align: left;
+  }
+  .hud-stack > .status-pill.has-roll, .hud-stack > .status-pill.ticker.has-roll { padding-left: 92px; }
+  .hud-stack > .status-pill .sp-text, .hud-stack > .status-pill.ticker span { flex: 1; min-width: 0; text-align: left; }
+  .hud-stack > .status-pill .tclock { padding: 0; background: none; }
+  .hud-top > .roll-chip, .hud-btns > .info-fab {
+    position: absolute; top: calc(max(58px, var(--pbar-h, 58px)) + 6px); height: 44px;
+    background: none !important; border: 0; box-shadow: none !important; -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: 22px;
+  }
+  .hud-top > .roll-chip::before, .hud-top > .roll-chip::after, .hud-btns > .info-fab::before, .hud-btns > .info-fab::after { display: none; }
+  .hud-top > .roll-chip { left: 0; width: 88px; padding: 0 0 0 14px; flex-direction: row; justify-content: flex-start; gap: 7px; }
+  .hud-top > .roll-chip b { min-width: 20px; text-align: center; font-size: 20px; }
+  .hud-btns > .info-fab { right: 0; width: 46px; aspect-ratio: auto; }
+  /* «Гекс захвачен» — той же ширины и формы */
+  .hud-stack > .blocked-chip { box-sizing: border-box; width: 100%; max-width: 100%; min-height: 44px; padding: 4px 8px; border-radius: 22px; gap: 10px; }
+  .hud-stack > .blocked-chip .bc-ic { width: 34px; height: 34px; border-radius: 17px; }
+  .hud-stack > .blocked-chip .bc-text { flex: 1; text-align: left; display: flex; flex-direction: row; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
+  .hud-stack > .blocked-chip .bc-text b { flex: none; font-size: 14px; }
+  .hud-stack > .blocked-chip .bc-text small { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-width: 599px) { .hud-btns > .fab:not(.info-fab) { height: max(58px, var(--pbar-h, 58px)); } }

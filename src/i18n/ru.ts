@@ -90,7 +90,7 @@ export function phaseText(pub: PublicState): string {
     case 'moveRobber':
       return L('{current} выбирает цель: {robber}', '{current} мақсат таңдайды: {robber}', '{current} picks a target: {robber}', { current, robber: ROBBER.name });
     case 'main':
-      return L('{current}: торговля и стройка', '{current}: сауда және құрылыс', '{current}: trade and build', { current });
+      return L('Ходит {current}', '{current} жүреді', "{current}'s turn", { current });
     case 'roadBuilding':
       return L('{current} строит бесплатные дороги', '{current} тегін жол салады', '{current} builds free roads', { current });
     case 'finished':

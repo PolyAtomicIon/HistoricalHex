@@ -637,7 +637,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
             // Лента событий: что сделал другой игрок — на 3,5 с вместо подсказки фазы, потом подсказка возвращается
             <div
               key={`t${tick.key}`}
-              className="status-pill glass ticker"
+              className={`status-pill glass ticker ${roll ? 'has-roll' : ''}`}
               aria-live="polite"
               role="button"
               onClick={() => {
@@ -651,7 +651,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
           ) : (
             <div
               key={`s${status}`}
-              className={`status-pill glass ${myTurn ? 'mine' : ''} ${deadline && pub.phase !== 'finished' ? 'has-clock' : ''}`}
+              className={`status-pill glass ${roll ? 'has-roll' : ''} ${myTurn ? 'mine' : ''} ${deadline && pub.phase !== 'finished' ? 'has-clock' : ''}`}
               aria-live="polite"
               role="button"
               onClick={() => setSheet('status')}
@@ -669,7 +669,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
               <ResIcon r={blocked.res} size={22} />
             </span>
             <span className="bc-text">
-              <b>{L('Твой гекс захвачен', 'Гексің басып алынды', 'Your hex is captured')}</b>
+              <b>{L('Гекс захвачен', 'Гексің басылды', 'Hex captured')}</b>
               <small>
                 {RESOURCE_NAME[blocked.res]} · {blocked.number} {L('— без дохода', '— табыссыз', '— no income')}
               </small>
