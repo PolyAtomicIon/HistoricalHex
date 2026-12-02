@@ -218,6 +218,13 @@ Room.onWaiting = (room, pid) => {
   }, 8000);
 };
 
+// Предложили обмен, а игра свёрнута или телефон спит — сразу пуш (ответа ждут 15 секунд)
+Room.onOffer = (room, pid, from) => {
+  if ([...conns].some((c) => c.room === room && c.seat === pid && c.me && !hiddenTabs.has(c.me))) return;
+  const name = room.state?.players[from]?.name ?? 'Игрок';
+  for (const d of myDevices(pid).filter(hasPush)) void sendPush(d, { title: `${name} предлагает обмен`, body: `HistoricalHex · комната ${room.pin}. Ответь, пока ждут`, url: `${APP_URL}?pin=${room.pin}`, tag: `offer-${room.pin}` });
+};
+
 Room.onRebind = (room, from, to) => appendPlan(room, { type: 'rebind', from, to });
 
 Room.onFinished = (room) => {

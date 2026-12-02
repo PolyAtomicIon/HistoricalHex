@@ -52,7 +52,7 @@ import { askReviewLatest } from './review/intent';
 import { awardsOf } from './awards';
 import { incomeByNumber } from './income';
 import { ArmyRace, MarketTab, NumbersTab } from './TableInfo';
-import { MyOffersStrip, TRADE_UI_LABEL, TradeSwipe, TradeTable, setTradeUi, useTradeUi } from './TradeOffer';
+import { MyOffersStrip, OfferAlert, TRADE_UI_LABEL, TradeSwipe, TradeTable, setTradeUi, useTradeUi } from './TradeOffer';
 import { autoTradeOn, setAutoTrade, useAutoTrade } from './prefs';
 import type { TradeUi } from './TradeOffer';
 import type { LogEntry } from './gameLog';
@@ -293,7 +293,15 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
   const offerForMe = !!incomingOffer && !bans.includes(pub.order[pub.current]);
   const offerPub = offerDbg ? { ...pub, trade: offerDbg } : pubIn;
   const showOffer = !!offerPub.trade && (offerDbg ? true : !myTurn && pub.phase === 'main' && offerForMe) && !planPick && sheet === null;
-  const offerProps = { pub: offerPub, priv, me, pack, busy, send: offerDbg ? async () => setOfferDbg(null) : sendVoid, counter: () => setSheet('incoming') };
+  const skew = conn.getState().clockSkew;
+  const offerEnds = Object.fromEntries(Object.entries(room.offerEnds ?? {}).map(([k, v]) => [k, v - skew]));
+  const offerProps = { until: offerPub.trade ? offerEnds[offerPub.trade.id] : undefined, pub: offerPub, priv, me, pack, busy, send: offerDbg ? async () => setOfferDbg(null) : sendVoid, counter: () => setSheet('incoming') };
+
+  // Новое предложение: справка над доком уступает место карточке обмена
+  const newOffer = !myTurn && pub.phase === 'main' && offerForMe && incomingOffer && !incomingOffer.responses?.[me] ? incomingOffer.id : undefined;
+  useEffect(() => {
+    if (newOffer !== undefined) setSpot(null);
+  }, [newOffer]);
 
   // Новая фаза / ход — сбрасываем выбор
   useEffect(() => {
@@ -865,7 +873,11 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
 
       {showOffer && !spotInfo && !infoOpen && (tradeUi === 'swipe' ? <TradeSwipe {...offerProps} left={offersToMe.filter((t) => !t.responses?.[me]).length} /> : <TradeTable {...offerProps} />)}
       {myTurn && pub.phase === 'main' && !!pub.trades?.length && sheet === null && !spotInfo && !infoOpen && !build && !selected && !planPick && (
-        <MyOffersStrip pub={pub} priv={priv} me={me} bans={bans} busy={busy} send={sendVoid} open={() => setSheet('trade')} />
+        <MyOffersStrip pub={pub} priv={priv} me={me} bans={bans} busy={busy} send={sendVoid} open={() => setSheet('trade')} ends={offerEnds} />
+      )}
+
+      {newOffer !== undefined && incomingOffer && (sheet !== null || !!planPick) && sheet !== 'incoming' && (
+        <OfferAlert key={newOffer} name={pub.players[current]?.name ?? ''} until={offerEnds[newOffer]} give={incomingOffer.want} get={incomingOffer.give} onOpen={() => { setSheet(null); setSub(null); setPlanPick(null); }} />
       )}
 
       <section ref={dockRef} className="dock glass strong">
@@ -1742,12 +1754,25 @@ function TurnClock({ until, mine }: { until: number; mine: boolean }) {
     if (mine && left > 0 && left <= 10 && left !== prev.current) sfx.play('tick');
     prev.current = left;
   }, [left, mine]);
+  // Добавили время за обмен — показываем «+10»
+  const prevUntil = useRef(until);
+  const [plus, setPlus] = useState<{ n: number; key: number } | null>(null);
+  useEffect(() => {
+    const add = Math.round((until - prevUntil.current) / 1000);
+    const alive = prevUntil.current > Date.now();
+    prevUntil.current = until;
+    if (!alive || add < 2 || add > 60) return;
+    setPlus({ n: add, key: Date.now() });
+    const t = setTimeout(() => setPlus(null), 1800);
+    return () => clearTimeout(t);
+  }, [until]);
   const m = Math.floor(left / 60);
   const ss = String(left % 60).padStart(2, '0');
   return (
     <span className={`tclock ${left <= 30 ? 'low' : ''}`} aria-label={L('Осталось {m} мин {s} с', 'Қалды {m} мин {s} с', '{m} min {s} s left', { m, s: left % 60 })}>
       <Icon name="timer" size={15} />
       {m}:{ss}
+      {plus && <i key={plus.key} className="tc-plus">+{plus.n}</i>}
     </span>
   );
 }

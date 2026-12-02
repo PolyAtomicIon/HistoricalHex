@@ -84,6 +84,8 @@ export interface RoomView {
   private?: PrivateView;
   /** Кто когда заменится ботом, если не вернётся (мс по часам сервера). */
   deadlines: Record<PlayerId, number>;
+  /** До какого момента ждём ответа на предложение обмена (id → мс по часам сервера). */
+  offerEnds?: Record<number, number>;
   online: Record<PlayerId, boolean>;
   diceSource?: DiceSource;
   serverNow: number;

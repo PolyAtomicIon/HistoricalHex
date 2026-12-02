@@ -51,7 +51,8 @@ export interface Building {
 
 export type TradeResponse =
   | { kind: 'accept' }
-  | { kind: 'decline' }
+  /** late — сам не ответил, вышло время. */
+  | { kind: 'decline'; late?: boolean }
   | { kind: 'counter'; give: ResourceMap; want: ResourceMap };
 
 export interface TradeOffer {

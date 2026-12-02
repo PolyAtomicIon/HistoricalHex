@@ -393,7 +393,7 @@ const HANDLERS: Handlers = {
       if (!hasResources(mine, trade.want)) fail('У тебя нет нужных карт');
       response = { kind: 'accept' };
     } else if (a.kind === 'decline') {
-      response = { kind: 'decline' };
+      response = { kind: 'decline', ...(a.late ? { late: true } : {}) };
     } else if (a.kind === 'counter') {
       const { give, want } = validateTradeTerms(a.give, a.want);
       if (!s.settings.freeTrade && !hasResources(mine, want)) fail('У тебя нет карт для такого предложения');

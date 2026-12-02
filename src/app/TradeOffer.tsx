@@ -5,6 +5,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { PointerEvent as RPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import type { Action, PlayerId, PrivateView, PublicState, Resource, ResourceMap } from '../engine';
 import { RESOURCES, hasResources } from '../engine';
 import type { LorePack } from '../lore';
@@ -61,6 +62,8 @@ interface Props {
   pack: LorePack;
   busy: boolean;
   send: (a: Action) => Promise<void>;
+  /** До какого момента ждут ответа (мс по часам устройства). */
+  until?: number;
   /** Встречное предложение — шторка обмена. */
   counter: () => void;
 }
@@ -127,6 +130,13 @@ function Side({ res, label, miss }: { res: ResourceMap; label?: string; miss?: b
       </span>
     </span>
   );
+}
+
+/** Полоска «сколько ещё ждут ответа»: убывает, в конце краснеет. */
+function ReplyBar({ until }: { until?: number }) {
+  const [left] = useState(() => (until ? Math.max(0, until - Date.now()) : 0));
+  if (!until || !left) return null;
+  return <span className="tw-bar" style={{ animationDuration: `${left}ms` }} aria-hidden />;
 }
 
 const SWIPE = 90;
@@ -247,6 +257,7 @@ function SwipeCard(p: Props & { left: number }) {
             <Icon name="next" size={16} className="tw-arr" />
             <Side res={t.give} label={L('Получаешь', 'Аласың', 'You get')} />
           </span>
+          <ReplyBar key={p.until ? 1 : 0} until={p.until} />
           {note && <span className="tw-note">{v.text}</span>}
           {lean && <span className={`tw-stamp ${lean}`}>{lean === 'yes' ? L('Согласен', 'Келісемін', 'Accept') : lean === 'no' ? L('Мимо', 'Өткізу', 'Ignore') : L('Своё', 'Өзімше', 'My offer')}</span>}
         </div>
@@ -268,6 +279,7 @@ export function TradeTable(p: Props) {
   const others = pub.order.filter((id) => id !== pub.order[pub.current] && id !== me && (!t.to || t.to.includes(id)));
   return (
     <section ref={ref} key={t.id} className="tt glass strong" aria-label={L('Предложение от {name}', '{name} ұсынысы', 'Offer from {name}', { name: from.name })}>
+      <ReplyBar key={p.until ? 1 : 0} until={p.until} />
       <div className="tt-row">
         <Ava p={from} />
         <span className="tw-terms">
@@ -317,21 +329,22 @@ export function TradeTable(p: Props) {
 }
 
 /** Значок ответа игрока: согласен, отказ, встречное, думает. */
-function Mark({ kind }: { kind?: 'accept' | 'decline' | 'counter' }) {
+function Mark({ kind, late }: { kind?: 'accept' | 'decline' | 'counter'; late?: boolean }) {
   return (
     <span className={`tw-mark ${kind ?? 'wait'}`}>
-      {kind ? <Icon name={kind === 'accept' ? 'check' : kind === 'decline' ? 'close' : 'trade'} size={10} /> : <i />}
+      {kind ? <Icon name={kind === 'accept' ? 'check' : kind === 'decline' ? (late ? 'timer' : 'close') : 'trade'} size={10} /> : <i />}
     </span>
   );
 }
 
 /** Мои предложения над доком: кто что ответил. Тап по согласному — обмен, по встречному — подробности. */
-export function MyOffersStrip({ pub, priv, me, bans, busy, send, open }: { pub: PublicState; priv: PrivateView; me: PlayerId; bans: string[]; busy: boolean; send: (a: Action) => Promise<void>; open: () => void }) {
+export function MyOffersStrip({ pub, priv, me, bans, busy, send, open, ends }: { pub: PublicState; priv: PrivateView; me: PlayerId; bans: string[]; busy: boolean; send: (a: Action) => Promise<void>; open: () => void; ends?: Record<number, number> }) {
   const ref = useDealHeight('mine');
   return (
     <section ref={ref} className="ms" aria-label={L('Твои предложения', 'Сенің ұсыныстарың', 'Your offers')}>
       {(pub.trades ?? []).slice(-2).map((t) => (
         <div key={t.id} className="ms-row glass strong">
+          {pub.order.some((id) => id !== me && !t.responses?.[id] && !pub.players[id].bot && (!t.to || t.to.includes(id))) && <ReplyBar until={ends?.[t.id]} />}
           <button className="ms-terms" onClick={open}>
             <Side res={t.give} />
             <Icon name="next" size={14} className="tw-arr" />
@@ -349,10 +362,10 @@ export function MyOffersStrip({ pub, priv, me, bans, busy, send, open }: { pub: 
                     className={`ms-p ${r?.kind ?? 'wait'}`}
                     disabled={busy || !r || r.kind === 'decline' || (r.kind === 'accept' && !ok)}
                     onClick={() => (r?.kind === 'counter' ? open() : void send({ type: 'confirmTrade', tradeId: t.id, with: id }))}
-                    aria-label={`${pub.players[id].name}: ${r?.kind === 'accept' ? L('согласен — обменяться', 'келісті — айырбастау', 'agrees, trade') : r?.kind === 'counter' ? L('встречное', 'қарсы ұсыныс', 'counteroffer') : r ? L('отказ', 'бас тартты', 'declined') : L('думает', 'ойланып жатыр', 'thinking')}`}
+                    aria-label={`${pub.players[id].name}: ${r?.kind === 'accept' ? L('согласен — обменяться', 'келісті — айырбастау', 'agrees, trade') : r?.kind === 'counter' ? L('встречное', 'қарсы ұсыныс', 'counteroffer') : r ? (r.kind === 'decline' && r.late ? L('не ответил вовремя', 'уақытында жауап бермеді', 'no reply in time') : L('отказ', 'бас тартты', 'declined')) : L('думает', 'ойланып жатыр', 'thinking')}`}
                   >
                     <Ava p={pub.players[id]} size={32}>
-                      <Mark kind={r?.kind} />
+                      <Mark kind={r?.kind} late={r?.kind === 'decline' && r.late} />
                     </Ava>
                   </button>
                 );
@@ -364,5 +377,20 @@ export function MyOffersStrip({ pub, priv, me, bans, busy, send, open }: { pub: 
         </div>
       ))}
     </section>
+  );
+}
+
+/** Открыто окно (план, меню, карты) — предложение всё равно видно: плашка сверху поверх всего. Тап закрывает окно. */
+export function OfferAlert({ name, give, get, until, onOpen }: { name: string; give: ResourceMap; get: ResourceMap; until?: number; onOpen: () => void }) {
+  return createPortal(
+    <button className="offer-alert" onPointerDown={(e) => e.stopPropagation()} onClick={onOpen}>
+      <Icon name="trade" size={18} />
+      <b>{L('{n}: обмен', '{n}: айырбас', '{n}: trade', { n: name })}</b>
+      <Side res={give} />
+      <Icon name="next" size={14} className="tw-arr" />
+      <Side res={get} />
+      <ReplyBar until={until} />
+    </button>,
+    document.body,
   );
 }

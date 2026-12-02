@@ -2,7 +2,7 @@
 
 import type { BotLevel, PlayerId, PublicState } from '../engine';
 
-export { decide, TRADE_WAIT_MS } from './brain';
+export { decide, HUMAN_TRADE_MS, TRADE_WAIT_MS } from './brain';
 export type { BotContext, BotMemory } from './brain';
 
 export const BOT_LEVEL_NAME: Record<BotLevel, string> = {

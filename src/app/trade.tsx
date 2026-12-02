@@ -362,7 +362,7 @@ function MyOffers({ pub, priv, me, send, busy, bans, mine }: { pub: PublicState;
                         <small>
                           {!r && L('думает…', 'ойланып жатыр…', 'thinking…')}
                           {r?.kind === 'accept' && L('согласен', 'келісті', 'agrees')}
-                          {r?.kind === 'decline' && L('отказ', 'бас тартты', 'declined')}
+                          {r?.kind === 'decline' && (r.late ? L('время вышло', 'уақыт бітті', 'no reply in time') : L('отказ', 'бас тартты', 'declined'))}
                           {r?.kind === 'counter' && (
                             <span className="counter-line">
                               {L('встречное:', 'қарсы ұсыныс:', 'counter:')} <ResChips value={r.give} /> → <ResChips value={r.want} />

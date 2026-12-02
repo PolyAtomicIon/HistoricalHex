@@ -15,7 +15,7 @@ import {
 } from '../src/engine';
 import type { ActionResult } from '../src/engine';
 import type { BotMemory } from '../src/bots';
-import { BOT_NAMES, botsToAct, decide } from '../src/bots';
+import { BOT_NAMES, botsToAct, decide, HUMAN_TRADE_MS } from '../src/bots';
 import { pickPersona } from './personas';
 import type { DiceSource, LiveGame, RoomSettings, RoomStatus, RoomView, Seat, ServerMsg } from '../src/proto';
 import { DEFAULT_SETTINGS, OFFLINE_BOT_LEVEL, PACE_K, PLAN_MAX_LINES, REACTIONS, sanitizePlan } from '../src/proto';
@@ -97,10 +97,28 @@ function fixedDiceRng(d: [number, number]): Rng {
   return () => (i < 2 ? (d[i++] - 0.5) / 6 : cryptoRng());
 }
 
+/** Время на обмен (мс). Половина людей отвечает за 5 с, 80% — за 13 с (по логам партий). */
+export const TRADE_TIME = {
+  /** За каждый состоявшийся обмен с игроком. */
+  done: 10_000,
+  /** После предложения до конца хода остаётся не меньше, чем на ответ и решение. */
+  offer: 20_000,
+  /** После согласия или встречного — не меньше стольких на решение. */
+  answer: 10_000,
+  /** Столько ждём ответа человека на предложение. */
+  reply: 15_000,
+  /** Не в сети — ждём меньше. */
+  replyOffline: 8_000,
+  /** Всего добавок за ход — не больше минуты и не больше самого хода. */
+  cap: 60_000,
+};
+
 export class Room {
   /** Вызывается один раз, когда партия закончилась (запись статистики). */
   static onFinished?: (room: Room) => void;
   /** Партия начала ждать человека (его ход, сброс) — для уведомлений «Твой ход». */
+  /** Человеку предложили обмен — для уведомления, если игра свёрнута. */
+  static onOffer?: (room: Room, pid: PlayerId, from: PlayerId) => void;
   /** Место перешло на другое устройство — в журнал партии, чтобы разбор знал, что это тот же игрок. */
   static onRebind?: (room: Room, from: PlayerId, to: PlayerId) => void;
   /** Два устройства одного аккаунта: права ведущего общие (ноутбук — экран, телефон — игрок). */
@@ -123,6 +141,10 @@ export class Room {
   /** Когда игрок ушёл из сети (если не в сети). */
   private offlineSince = new Map<PlayerId, number>();
   private waitingSince = new Map<PlayerId, number>();
+  /** Добавленное за обмены время этого хода. */
+  private bonus = { turn: -1, ms: 0 };
+  /** Когда сделано каждое открытое предложение. */
+  private offerSince = new Map<number, number>();
   private botMemory: Record<PlayerId, BotMemory> = {};
   private botTimer?: ReturnType<typeof setTimeout>;
   private bans: Record<PlayerId, PlayerId[]> = {};
@@ -513,6 +535,7 @@ export class Room {
       const now = Date.now();
       for (const pid of this.waitingSince.keys()) this.waitingSince.set(pid, now);
       for (const pid of this.offlineSince.keys()) this.offlineSince.set(pid, now);
+      for (const id of this.offerSince.keys()) this.offerSince.set(id, now);
       this.paceUntil = now + 1500;
       for (const pid of this.waitingSince.keys()) if (!st.players[pid]?.bot && pid !== me) Room.onWaiting?.(this, pid);
       this.scheduleBots();
@@ -653,6 +676,7 @@ export class Room {
     const fresh = [...next.keys()].filter((pid) => !this.waitingSince.has(pid) && !state.players[pid]?.bot);
     this.waitingSince = next;
     for (const pid of fresh) Room.onWaiting?.(this, pid);
+    this.tradeTime(state, events, now);
     this.changed();
     this.sendEvents(events);
     // бот ждёт, пока люди досмотрят событие (налёт, кубики…), — по одному действию за раз
@@ -698,6 +722,78 @@ export class Room {
     return this.waitingSince.has(pid) && !!this.state && this.state.phase !== 'finished';
   }
 
+  /** Время хода с добавками за обмены. */
+  private turnEnd(pid: PlayerId, since: number): number {
+    const st = this.state;
+    const extra = st && st.order[st.current] === pid && this.bonus.turn === st.turn ? this.bonus.ms : 0;
+    return since + this.settings.turnSeconds * 1000 + extra;
+  }
+
+  private addTime(turn: number, ms: number): void {
+    if (this.bonus.turn !== turn) this.bonus = { turn, ms: 0 };
+    const cap = Math.min(TRADE_TIME.cap, this.settings.turnSeconds * 1000);
+    this.bonus.ms = Math.min(cap, this.bonus.ms + Math.max(0, ms));
+  }
+
+  /** Обмены добавляют времени: состоялся — +10 с; предложил или согласились — хватит на ответ и решение. */
+  private tradeTime(state: GameState, events: GameEvent[], now: number): void {
+    const open = new Set((state.trades ?? []).map((t) => t.id));
+    for (const id of this.offerSince.keys()) if (!open.has(id)) this.offerSince.delete(id);
+    for (const id of open) if (!this.offerSince.has(id)) this.offerSince.set(id, now);
+    const cur = state.order[state.current];
+    const offered = events.find((e) => e.type === 'tradeOffered');
+    const offer = offered && state.trades?.find((t) => t.id === (offered as { tradeId: number }).tradeId);
+    const asked = offer ? this.silent(state, offer) : [];
+    for (const pid of asked) Room.onOffer?.(this, pid, cur);
+    const since = this.waitingSince.get(cur);
+    if (!this.settings.turnSeconds || since === undefined || state.phase !== 'main' || state.players[cur]?.bot) return;
+    const atLeast = (ms: number) => this.addTime(state.turn, now + ms - this.turnEnd(cur, since));
+    for (const e of events) {
+      if (e.type === 'tradeCompleted') this.addTime(state.turn, TRADE_TIME.done);
+      if (e.type === 'tradeResponded' && e.kind !== 'decline' && open.has(e.tradeId)) atLeast(TRADE_TIME.answer);
+    }
+    if (asked.length) atLeast(TRADE_TIME.offer);
+  }
+
+  /** Люди, от которых ещё ждут ответа на предложение. */
+  private silent(state: GameState, t: { to?: PlayerId[]; responses: Record<PlayerId, unknown> }): PlayerId[] {
+    const cur = state.order[state.current];
+    return state.order.filter((p) => p !== cur && !state.players[p].bot && !t.responses[p] && (!t.to || t.to.includes(p)));
+  }
+
+  /** До какого момента ждём ответов: человек предлагает в партии с таймером — 15 с; бот ждёт сам. */
+  private offerEnds(): Record<number, number> {
+    const st = this.state;
+    if (!st || this.paused || st.phase !== 'main') return {};
+    const bot = !!st.players[st.order[st.current]]?.bot;
+    if (!bot && !this.settings.turnSeconds) return {};
+    return Object.fromEntries((st.trades ?? []).map((t) => [t.id, (this.offerSince.get(t.id) ?? Date.now()) + (bot ? HUMAN_TRADE_MS : TRADE_TIME.reply)]));
+  }
+
+  /** Молчащих больше не ждём: отказ за них, чтобы предложивший видел ответ и не терял ход. */
+  private declineSilent(now: number): void {
+    const st = this.state;
+    if (!st || !this.settings.turnSeconds || st.phase !== 'main' || st.players[st.order[st.current]]?.bot) return;
+    for (const t of st.trades ?? []) {
+      const since = this.offerSince.get(t.id) ?? now;
+      const late = this.silent(st, t).filter((p) => now - since >= (this.isOnline(p) ? TRADE_TIME.reply : TRADE_TIME.replyOffline));
+      if (!late.length) continue;
+      void this.enqueue(() => {
+        let state = this.state;
+        const events: GameEvent[] = [];
+        for (const p of late) {
+          const cur = state?.trades?.find((x) => x.id === t.id);
+          if (!state || !cur || cur.responses[p] || this.paused) continue;
+          const r = applyAction(state, p, { type: 'respondTrade', tradeId: t.id, kind: 'decline', late: true }, cryptoRng);
+          if (!r.ok) continue;
+          state = r.state;
+          events.push(...r.events);
+        }
+        if (state && events.length) this.commit(state, events);
+      }).catch((e) => console.error('late decline failed', this.pin, e));
+    }
+  }
+
   /** Дедлайны для экрана: что наступит раньше — таймер хода или замена отвалившегося ботом. */
   deadlines(): Record<PlayerId, number> {
     if (this.paused) return {};
@@ -707,7 +803,7 @@ export class Room {
     if (!state || !sec) return out;
     for (const [pid, since] of this.waitingSince) {
       if (state.players[pid]?.bot) continue;
-      const t = since + sec * 1000;
+      const t = this.turnEnd(pid, since);
       out[pid] = out[pid] === undefined ? t : Math.min(out[pid], t);
     }
     return out;
@@ -749,11 +845,12 @@ export class Room {
         return;
       }
     }
+    this.declineSilent(now);
     // Таймер хода: время вышло — сервер делает за игрока минимальный ход (не забирая место насовсем)
     const sec = this.settings.turnSeconds;
     if (sec > 0) {
       for (const [pid, since] of this.waitingSince) {
-        if (state.players[pid]?.bot || now - since < sec * 1000) continue;
+        if (state.players[pid]?.bot || now < this.turnEnd(pid, since)) continue;
         void this.enqueue(() => this.autoMove(pid, 'timeout')).catch((e) => console.error('timeout move failed', this.pin, e));
         break;
       }
@@ -806,6 +903,7 @@ export class Room {
       ...(state ? { public: toPublicView(state) } : {}),
       ...(state && Object.hasOwn(state.players, me) && !this.kicked.has(me) ? { private: toPrivateView(state, me) } : {}),
       deadlines: this.deadlines(),
+      offerEnds: this.offerEnds(),
       online,
       diceSource: this.diceSource,
       serverNow: Date.now(),

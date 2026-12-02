@@ -8056,3 +8056,17 @@ html[data-theme='light'] .fc-awards { color: #7a5200; }
 /* Сыгранные рыцари: слева сверху у аватара */
 .pc-kc { position: absolute; left: -9px; top: -5px; height: 15px; padding: 0 3px 0 2px; border-radius: 8px; display: inline-flex; align-items: center; gap: 1px; font: 800 11px/1 var(--f-ui, system-ui); font-variant-numeric: tabular-nums; background: #b53a2d; color: #fff; }
 @media (max-width: 599px) { .hud-stack > .status-pill .tclock.low { padding: 4px 9px 4px 7px; background: #c2321f; color: #fff; } }
+
+/* Сколько ещё ждут ответа на обмен */
+.tw-bar { position: absolute; left: 14px; right: 14px; bottom: 4px; height: 3px; border-radius: 2px; background: #238648; transform-origin: left; animation: tw-bar linear both; pointer-events: none; }
+@keyframes tw-bar { 60% { background: #d18a1b; } to { transform: scaleX(0); background: #c2321f; } }
+.ms-row { position: relative; }
+/* Предложение поверх открытого окна */
+.offer-alert { position: fixed; z-index: 400; top: calc(var(--safe-t, 0px) + 10px); left: 12px; right: 12px; max-width: 440px; margin: 0 auto; min-height: 52px; padding: 8px 14px 10px; border: 0; border-radius: 22px; display: flex; align-items: center; gap: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 15px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45); pointer-events: auto; animation: offer-drop 240ms ease-out; }
+.offer-alert b { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* «+10» у таймера */
+.tclock { position: relative; }
+.tc-plus { position: absolute; right: 2px; top: -4px; font-style: normal; font-weight: 800; font-size: 13px; padding: 1px 6px; border-radius: 9px; background: #238648; color: #fff; animation: tc-plus 1.8s ease-out both; pointer-events: none; }
+@keyframes tc-plus { 0% { opacity: 0; transform: translateY(6px); } 15%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { .offer-alert, .tc-plus { animation: none; } }
+@keyframes offer-drop { from { transform: translateY(-10px); } }
