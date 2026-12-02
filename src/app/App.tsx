@@ -1,7 +1,7 @@
 // Корень приложения: главная → лобби → партия (телефон) или экран ТВ.
 
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { conn, useConn } from '../client/conn';
+import { conn, isScreen, urlTv as tvMode, useConn } from '../client/conn';
 import { Home } from './Home';
 import { useLang } from './learn/lang';
 
@@ -14,7 +14,6 @@ const Lobby = lazy(() => import('./Lobby').then((m) => ({ default: m.Lobby })));
 
 const params = new URLSearchParams(location.search);
 const urlPin = params.get('pin')?.replace(/\D/g, '') || undefined;
-const tvMode = params.has('tv');
 
 export function App() {
   const state = useConn();
@@ -32,13 +31,13 @@ export function App() {
   let screen;
   if (!room) screen = <Home initialPin={urlPin && !tvMode ? urlPin : undefined} />;
   else if (room.kicked) screen = <Kicked />;
-  else if (room.status === 'lobby') screen = <Lobby room={room} tv={tvMode} />;
+  else if (room.status === 'lobby') screen = <Lobby room={room} tv={tvMode} screen={isScreen(room.pin)} />;
   else screen = <InGame room={room} />;
 
   return (
     <>
       <Suspense fallback={<Loading />}>{screen}</Suspense>
-      {!tvMode && <InviteToast />}
+      {!(room ? isScreen(room.pin) : tvMode) && <InviteToast />}
       {state.portalLinked && (
         <div className="toast glass good" role="status">
           {L(

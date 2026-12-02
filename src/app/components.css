@@ -7978,3 +7978,6 @@ html.lite .hub-hero-img { animation: none; }
 .rch-dice u { width: 3px; height: 3px; border-radius: 50%; }
 .rch-dice u.on { background: #1b2230; }
 @media (prefers-reduced-motion: reduce) { .spot, .roll-chip.fresh { animation: none; } }
+
+/* Лобби: играю здесь / общий экран — только на больших экранах (телефон и так играет) */
+@media (max-width: 699px) { .lb-screen { display: none; } }

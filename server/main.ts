@@ -197,6 +197,7 @@ const profileMsg = (me: string): ServerMsg => {
 
 /** Кого кто звал недавно: не чаще раза в 30 секунд на друга. */
 const invitedAt = new Map<string, number>();
+Room.sameAccount = (a, b) => profileIdOf(a.replace(/:tv$/, '')) === profileIdOf(b);
 // «Твой ход»: если через 8 с человек всё ещё не ответил и он не в сети или игра свёрнута — пуш
 Room.onWaiting = (room, pid) => {
   const devices = myDevices(pid).filter(hasPush);
@@ -353,7 +354,8 @@ wss.on('connection', (ws: WebSocket, req) => {
 
   const live: LiveConn = { send };
   conns.add(live);
-  const seatIn = (r: Room) => (tv ? me! : r.seatFor(me!, myDevices(me!)));
+  // Экран, с которого раньше играли, смотрит под отдельным id: рука и ходы остаются телефону
+  const seatIn = (r: Room) => (tv ? (r.isSeated(me!) ? `${me!}:tv` : me!) : r.seatFor(me!, myDevices(me!)));
   const enter = (r: Room) => {
     const next = seatIn(r);
     if (room === r && seat === next) return;
@@ -559,6 +561,7 @@ wss.on('connection', (ws: WebSocket, req) => {
         const r = rooms.get(String(msg.pin).replace(/\D/g, ''));
         if (!r) throw Object.assign(new Error('Игра с таким PIN не найдена'), { fatal: true });
         tv = !!msg.tv;
+        if (tv && msg.vacate) r.vacate(client, me);
         return enter(r);
       }
       case 'join': {

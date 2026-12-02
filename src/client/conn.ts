@@ -43,8 +43,14 @@ function secret(): string {
   return s;
 }
 
-/** Экран ТВ (?tv) открывает комнату зрителем, даже если вошёл в тот же аккаунт. */
-const openMsg = (pin: string): ClientMsg => ({ t: 'open', pin, ...(new URLSearchParams(location.search).has('tv') ? { tv: true } : {}) });
+/** Открыто по ссылке «На ТВ». */
+export const urlTv = typeof location !== 'undefined' && new URLSearchParams(location.search).has('tv');
+/** Комната, для которой это устройство — общий экран (играют с телефонов). */
+const SCREEN_KEY = 'hh.screen';
+export const isScreen = (pin: string): boolean => urlTv || safeGet(SCREEN_KEY) === pin;
+
+/** Общий экран открывает комнату зрителем, даже если вошёл в тот же аккаунт. */
+const openMsg = (pin: string): ClientMsg => ({ t: 'open', pin, ...(isScreen(pin) ? { tv: true } : {}) });
 
 export function wsUrl(): string {
   const env = import.meta.env.VITE_WS_URL as string | undefined;
@@ -321,7 +327,15 @@ class Connection {
     this.resume = openMsg(pin);
     this.send(this.resume);
   }
+  /** Сделать это устройство общим экраном комнаты или вернуться к игре на нём. */
+  setScreen(pin: string, on: boolean): void {
+    safeSet(SCREEN_KEY, on ? pin : null);
+    this.resume = openMsg(pin);
+    this.send(on ? { t: 'open', pin, tv: true, vacate: true } : this.resume);
+    this.patch({});
+  }
   join(pin: string, name: string): void {
+    if (safeGet(SCREEN_KEY) === pin) safeSet(SCREEN_KEY, null);
     this.patch({ fatal: undefined });
     this.send({ t: 'join', pin, name });
   }

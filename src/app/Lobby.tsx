@@ -47,7 +47,7 @@ export function Qr({ text, size = 180 }: { text: string; size?: number }) {
 
 const botLabel = (): Record<BotLevel, string> => ({ easy: L('лёгкий', 'жеңіл', 'easy'), medium: L('средний', 'орташа', 'medium'), hard: L('сложный', 'қиын', 'hard') });
 
-export function Lobby({ room, tv = false }: { room: RoomView; tv?: boolean }) {
+export function Lobby({ room, tv = false, screen = false }: { room: RoomView; tv?: boolean; /** Это устройство — общий экран: за столом не сидит. */ screen?: boolean }) {
   const pack = useEra(room.settings.lore);
   const { profile } = useConn();
   const [name, setName] = useState(savedName());
@@ -66,7 +66,7 @@ export function Lobby({ room, tv = false }: { room: RoomView; tv?: boolean }) {
   const knownName = (savedName() || profile?.profile.name || '').trim();
   const seatKey = `hh.autoseat.${room.pin}`;
   useEffect(() => {
-    if (!host || mine || !knownName) return;
+    if (!host || mine || screen || !knownName) return;
     try {
       if (sessionStorage.getItem(seatKey)) return;
       sessionStorage.setItem(seatKey, '1');
@@ -74,7 +74,7 @@ export function Lobby({ room, tv = false }: { room: RoomView; tv?: boolean }) {
       /* ok */
     }
     conn.join(room.pin, knownName);
-  }, [host, !!mine, knownName]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [host, !!mine, screen, knownName]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dice = diceList().find((d) => d.id === room.settings.dice);
   const timer = room.settings.turnSeconds > 0 ? L('{n} мин', '{n} мин', '{n} min', { n: Math.round((room.settings.turnSeconds / 60) * 10) / 10 }) : L('без таймера', 'таймерсіз', 'no timer');
@@ -110,7 +110,7 @@ export function Lobby({ room, tv = false }: { room: RoomView; tv?: boolean }) {
 
         <section className={`panel glass stack lobby-join ${tv ? 'tv' : ''}`}>
           <div className="row">
-            <Qr text={joinLink(room.pin)} size={tv ? 220 : 96} />
+            <Qr text={joinLink(room.pin)} size={tv ? 220 : screen ? 168 : 96} />
             <div className="stack grow join-txt">
               {tv ? (
                 <>
@@ -129,6 +129,20 @@ export function Lobby({ room, tv = false }: { room: RoomView; tv?: boolean }) {
             </div>
           </div>
         </section>
+
+        {!tv && (
+          <section className="panel glass stack lb-screen">
+            <div className="seg" role="group" aria-label={L('Это устройство', 'Бұл құрылғы', 'This device')}>
+              <button aria-pressed={!screen} onClick={() => conn.setScreen(room.pin, false)}>
+                {L('Играю здесь', 'Осында ойнаймын', 'I play here')}
+              </button>
+              <button aria-pressed={screen} onClick={() => conn.setScreen(room.pin, true)}>
+                {L('Общий экран', 'Ортақ экран', 'Shared screen')}
+              </button>
+            </div>
+            {screen && <p className="faint small">{L('Здесь будет только карта. Отсканируй код телефоном и играй с него.', 'Мұнда тек карта болады. Кодты телефонмен сканерлеп, содан ойна.', 'Only the map shows here. Scan the code with your phone and play there.')}</p>}
+          </section>
+        )}
 
         <section className="panel glass stack">
           <div className="lb-sec">
@@ -189,7 +203,7 @@ export function Lobby({ room, tv = false }: { room: RoomView; tv?: boolean }) {
               ),
             )}
           </div>
-          {!tv && !mine && (
+          {!tv && !screen && !mine && (
             <form
               className="lb-name"
               onSubmit={(e) => {

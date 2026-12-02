@@ -101,6 +101,8 @@ export class Room {
   /** Вызывается один раз, когда партия закончилась (запись статистики). */
   static onFinished?: (room: Room) => void;
   /** Партия начала ждать человека (его ход, сброс) — для уведомлений «Твой ход». */
+  /** Два устройства одного аккаунта: права ведущего общие (ноутбук — экран, телефон — игрок). */
+  static sameAccount?: (a: PlayerId, b: PlayerId) => boolean;
   static onWaiting?: (room: Room, pid: PlayerId) => void;
   readonly pin: string;
   hostId: PlayerId;
@@ -211,6 +213,14 @@ export class Room {
   seatFor(me: PlayerId, devices: PlayerId[]): PlayerId {
     if (this.seats.has(me) || this.kicked.has(me) || this.hostId === me) return me;
     return devices.find((d) => this.isSeated(d)) ?? devices.find((d) => this.kicked.has(d)) ?? me;
+  }
+
+  /** Устройство стало общим экраном ещё в лобби: освобождаем его место, если с него никто больше не играет. */
+  vacate(c: Client, me: PlayerId): void {
+    if (this.status !== 'lobby' || !this.seats.has(me)) return;
+    if ([...this.clients].some((o) => o !== c && o.me === me)) return;
+    this.seats.delete(me);
+    this.changed();
   }
 
   /** Сколько разных зрителей подключено (не за столом). */
@@ -668,8 +678,12 @@ export class Room {
     this.touched = Date.now();
   }
 
+  private isHost(me: PlayerId): boolean {
+    return me === this.hostId || !!Room.sameAccount?.(me, this.hostId);
+  }
+
   private hostOnly(me: PlayerId): void {
-    if (me !== this.hostId) throw new Error('Это может только ведущий');
+    if (!this.isHost(me)) throw new Error('Это может только ведущий');
   }
 
   private lobbyOnly(): void {
@@ -784,7 +798,7 @@ export class Room {
       hostId: this.hostId,
       me,
       seated,
-      isHost: me === this.hostId,
+      isHost: this.isHost(me),
       ...(this.kicked.has(me) ? { kicked: true } : {}),
       ...(state ? { public: toPublicView(state) } : {}),
       ...(state && Object.hasOwn(state.players, me) && !this.kicked.has(me) ? { private: toPrivateView(state, me) } : {}),

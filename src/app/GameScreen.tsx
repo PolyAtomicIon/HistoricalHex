@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import type { RoomView } from '../proto';
-import { conn } from '../client/conn';
+import { conn, isScreen } from '../client/conn';
 import { PhoneGame, setPieceNames } from './PhoneGame';
 import { EraIntro, useIntroOnce } from './EraIntro';
 import { useFacts } from './prefs';
@@ -12,10 +12,9 @@ import { useEra } from './era';
 import { Icon } from './icons';
 import { L, locale } from '../i18n/l';
 
-const tvMode = new URLSearchParams(location.search).has('tv');
-
 export default function InGame({ room }: { room: RoomView }) {
   const pack = useEra(room.settings.lore);
+  const tvMode = isScreen(room.pin);
   // В партии фон страницы и строка состояния — цвета моря: в приложении с главного экрана iOS сама
   // размывает край под часами фоном страницы, и в светлой теме сверху над картой был молочный туман.
   useEffect(() => {
@@ -54,6 +53,7 @@ export default function InGame({ room }: { room: RoomView }) {
 /** Партия на паузе: ходить нельзя, таймеры и боты стоят. Любой игрок за столом продолжает. */
 function PauseCard({ room }: { room: RoomView }) {
   const p = room.paused!;
+  const tvMode = isScreen(room.pin);
   const d = new Date(p.at);
   const today = new Date().toDateString() === d.toDateString();
   const when = today

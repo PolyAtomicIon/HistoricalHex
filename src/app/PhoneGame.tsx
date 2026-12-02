@@ -1191,6 +1191,13 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
             </span>
             <span className={`switch ${pushOn ? 'on' : ''}`} aria-hidden />
           </button>
+          <button className="item" onClick={() => { setSheet(null); conn.setScreen(room.pin, true); }}>
+            <Icon name="tv" />
+            <span className="grow">
+              <span className="t">{L('Сделать общим экраном', 'Ортақ экранға айналдыру', 'Make this a shared screen')}</span>
+              <span className="s" style={{ display: 'block' }}>{L('Здесь останется карта, играть — с телефона', 'Мұнда карта қалады, ойын — телефоннан', 'The map stays here, play from your phone')}</span>
+            </span>
+          </button>
           <button className="item" onClick={() => setMusic(!music)}>
             <Icon name="music" />
             <span className="grow t">{L('Музыка эпохи', 'Дәуір музыкасы', 'Era music')}</span>

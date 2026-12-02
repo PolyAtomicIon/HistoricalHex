@@ -88,6 +88,16 @@ describe('server', () => {
     pad.send({ t: 'pause', on: false });
     await pad.until(() => !pad.room!.paused);
 
+    // Телефон, с которого начали, стал общим экраном: руки нет, место и права остались планшету
+    const wall = await dev('seat-phone-0123456789');
+    wall.send({ t: 'open', pin, tv: true });
+    await wall.until(() => !!wall.room);
+    expect(wall.room!.seated).toBe(false);
+    expect(wall.room!.private).toBeUndefined();
+    expect(wall.room!.isHost).toBe(true);
+    expect(pad.room!.private).toBeTruthy();
+    wall.ws.close();
+
     // Экран ТВ того же аккаунта, чужой аккаунт и гость — только зрители
     const tv = await dev('seat-tv-0123456789ab', 'seat-u1');
     tv.send({ t: 'open', pin, tv: true });
@@ -105,6 +115,38 @@ describe('server', () => {
     await guest.until(() => guest.room!.me === me && !!guest.room!.private);
     for (const c of [pad, tv, other, guest]) c.ws.close();
   }, 60_000);
+
+  it('laptop as the shared screen, phone of the same account plays and both can host', async () => {
+    const login = async (secret: string) => {
+      const c = new TestClient();
+      await c.ready();
+      c.send({ t: 'hello', secret });
+      c.send({ t: 'portalAuth', ticket: signPortalTicket({ uid: 'scr-u1', name: 'Экран', exp: Date.now() / 1000 + 100, jti: secret }, 'test-portal-secret') });
+      await c.until(() => c.msgs.some((m) => m.t === 'profile'));
+      return c;
+    };
+    const laptop = await login('screen-laptop-0123456789');
+    laptop.send({ t: 'create', settings: { dice: 'random' } });
+    await laptop.until(() => !!laptop.room);
+    const pin = laptop.room!.pin;
+    laptop.send({ t: 'join', pin, name: 'Экран' });
+    await laptop.until(() => laptop.room!.lobby.length === 1);
+    laptop.send({ t: 'open', pin, tv: true, vacate: true });
+    await laptop.until(() => laptop.room!.lobby.length === 0);
+    const phone = await login('screen-phone-0123456789');
+    phone.send({ t: 'join', pin, name: 'Экран' });
+    await phone.until(() => !!phone.room?.seated);
+    expect(phone.room!.isHost).toBe(true);
+    for (let i = 0; i < 2; i++) laptop.send({ t: 'addBot', level: 'easy' });
+    await phone.until(() => phone.room!.lobby.length === 3);
+    laptop.send({ t: 'start' });
+    await phone.until(() => phone.room?.status === 'playing');
+    await laptop.until(() => laptop.room?.status === 'playing');
+    expect(phone.room!.private).toBeTruthy();
+    expect(laptop.room!.private).toBeUndefined();
+    laptop.ws.close();
+    phone.ws.close();
+  }, 30_000);
 
   it('runs a full game with bots after the human leaves', async () => {
     const host = new TestClient();

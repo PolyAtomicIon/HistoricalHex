@@ -12,7 +12,7 @@ import { GameBoard, MODE_LABEL, chose3d, useBoardMode } from './GameBoard';
 import { threatInfo, useGameFx } from './useGameFx';
 import { Fact, useRotatingFact } from './Facts';
 import { joinLink, Qr } from './Lobby';
-import { conn } from '../client/conn';
+import { conn, urlTv } from '../client/conn';
 import { ArtIcon, Icon } from './icons';
 import { eraIcon } from './era';
 import { useLite } from './lite';
@@ -313,6 +313,16 @@ export function Tv({ room, pack, screen = true }: { room: RoomView; pack: LorePa
         )}
       </div>
 
+      {screen && !urlTv && (
+        <div className="tv-watch glass">
+          <button className="btn small-act" onClick={() => conn.setScreen(room.pin, false)}>
+            <Icon name="hand" size={16} /> {L('Играть здесь', 'Осында ойнау', 'Play here')}
+          </button>
+          <button className="tw-home" onClick={() => conn.forget()} aria-label={L('На главную', 'Басты бетке', 'Home')}>
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+      )}
       {!screen && !room.seated ? (
         <div className="tv-watch glass">
           <span className="tw-eyes" title={L('Зрители', 'Көрермендер', 'Viewers')}>
