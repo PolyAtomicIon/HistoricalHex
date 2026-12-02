@@ -26,7 +26,7 @@ export function nearestSpot(
     const d = Math.hypot(p.x - x, p.y - y);
     if (!bv || d < bv.d) bv = { id, d };
   }
-  if (bv && bv.d < side * 0.32) return { vertex: bv.id };
+  if (bv && bv.d < side * 0.27) return { vertex: bv.id };
   let be: { id: EdgeId; d: number } | undefined;
   for (const [id, e] of topo.edges) {
     const a = pos(e.vertices[0]);

@@ -87,6 +87,7 @@ export function GameBoard({
   onEdge,
   onHex,
   onSpot,
+  chain,
   rolled,
   selected,
   fx,
@@ -114,6 +115,8 @@ export function GameBoard({
   onHex?: (h: string) => void;
   /** Нажатие на любое место карты (когда нечего выбирать): угол, ребро или пусто. */
   onSpot?: (s: Spot | null) => void;
+  /** Нажатая цепочка дорог — подсвечивается вместо «Самой длинной». */
+  chain?: string[];
   /** Число, выпавшее в этот ход, — его жетоны светятся. */
   rolled?: number;
   selected?: string;
@@ -135,7 +138,7 @@ export function GameBoard({
     return { ...highlight, vertices: [...(highlight?.vertices ?? []), ...(isV ? [pin.at] : [])], edges: [...(highlight?.edges ?? []), ...(isV ? [] : [pin.at])] };
   }, [pin, highlight, pub.board.layout]);
   // «Самая длинная дорога»: её цепочка подсвечивается на карте
-  const longest = useMemo(() => (pub.longestRoad ? longestRoadPath(pub, pub.longestRoad) : []), [pub]);
+  const longest = useMemo(() => chain ?? (pub.longestRoad ? longestRoadPath(pub, pub.longestRoad) : []), [pub, chain]);
   // Для 3D: постройка игрока ближе всего к центру его построек — туда летит камера
   const spotFocus = (() => {
     if (!spotlight) return undefined;

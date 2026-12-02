@@ -8018,3 +8018,11 @@ html[data-theme='light'] :is(.tw-face, .tt, .spot-card, .ms-row) { background: r
 .fc-awards { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 4px; font-size: 13px; font-weight: 700; color: #f2b544; }
 .fc-awards span { display: inline-flex; align-items: center; gap: 6px; }
 html[data-theme='light'] .fc-awards { color: #7a5200; }
+
+/* Карточка дороги */
+.rdc-n { flex: none; min-width: 52px; height: 52px; padding: 0 10px; border-radius: 16px; display: grid; place-items: center; font: 800 26px/1 var(--f-display); font-variant-numeric: tabular-nums; }
+
+/* Карты развития: слева от аватара, «карточкой», чтобы не путать с рукой (тёмный кружок справа) */
+.pc-dc { position: absolute; left: -8px; bottom: -5px; min-width: 14px; height: 18px; padding: 0 3px; border-radius: 4px; display: grid; place-items: center; font: 800 11px/1 var(--f-ui, system-ui); font-variant-numeric: tabular-nums; background: #f2c14e; color: #2a1d00; }
+.pc-dc.zero { opacity: 0.55; }
+@media (min-width: 900px) { .pbar.compact .pcell { flex: 0 0 72px; } }

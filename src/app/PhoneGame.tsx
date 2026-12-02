@@ -39,6 +39,7 @@ import { IncomingTrade, TradeSheet } from './trade';
 import { RollChip, useShownRoll } from './RollChip';
 import { SpotCard } from './SpotCard';
 import { RobberCard } from './RobberCard';
+import { RoadCard, roadChain } from './RoadCard';
 import { spotOptions } from './spot';
 import type { Spot, SpotOption } from './spot';
 import { HandMini, RES_COLOR, ResChips, ResourcePicker, ResourceStepper, TradeGrid, sum } from './widgets';
@@ -407,8 +408,18 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
   };
 
   const spotOn = !planPick && !build && sheet === null && (pub.phase === 'main' || pub.phase === 'roll' || pub.phase === 'discard' || (pub.phase === 'moveRobber' && !myTurn));
-  const spotInfo = spot && spotOn ? spotOptions(pub, priv, me, spot) : null;
+  // Дорога под пальцем: сама или у пустого угла, где строить нечего
+  const chainAt = (s: Spot) => {
+    if (s.edge) return roadChain(pub, s.edge);
+    if (!s.vertex || pub.buildings[s.vertex] || spotOptions(pub, priv, me, s)?.options.length) return null;
+    const e = topologyFor(pub.board.layout).vertices.get(s.vertex)?.edges.find((x) => pub.roads[x]);
+    return e ? roadChain(pub, e) : null;
+  };
+  const chain = useMemo(() => (spot && spotOn ? chainAt(spot) : null), [spot, spotOn, pub]); // eslint-disable-line react-hooks/exhaustive-deps
+  const spotInfo = spot && spotOn && !chain ? spotOptions(pub, priv, me, spot) : null;
   const robberOpen = !!spot?.hex && spotOn && spot.hex === pub.robberHex;
+  /** Открыта справка о разбойнике или дороге — место над доком занято. */
+  const infoOpen = robberOpen || !!chain;
   const canBuildNow = myTurn && pub.phase === 'main';
   const buildSpot = async (o: SpotOption) => {
     const action: Action = o.kind === 'road' ? { type: 'buildRoad', edge: o.at } : o.kind === 'settlement' ? { type: 'buildSettlement', vertex: o.at } : { type: 'buildCity', vertex: o.at };
@@ -437,6 +448,10 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
     const first = spotInfo?.options[0];
     if (same && first && canBuildNow && first.affordable && !first.roads.length && now - spot.t > 320) return void buildSpot(first);
     if (same && now - spot.t <= 320) return; // двойной тап — это приближение карты
+    if (s && chainAt(s)) {
+      sfx.play('tick');
+      return setSpot(same ? null : { ...s, t: now });
+    }
     const info = s && spotOptions(pub, priv, me, s);
     if (!info) return setSpot(null);
     sfx.play('tick');
@@ -547,6 +562,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
           onEdge={tap}
           onHex={tap}
           onSpot={onSpot}
+          chain={chain?.path}
           rolled={roll?.fresh ? roll.total : undefined}
           selected={selected}
           fx={fx}
@@ -750,6 +766,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
       )}
 
       {robberOpen && <RobberCard pub={pub} priv={priv} me={me} pack={pack} onClose={() => setSpot(null)} />}
+      {chain && <RoadCard pub={pub} chain={chain} me={me} pack={pack} onClose={() => setSpot(null)} />}
       {spotInfo && (
         <SpotCard
           options={spotInfo.options}
@@ -768,7 +785,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
         />
       )}
 
-      {spotInfo || robberOpen ? null : planHead && !build && !planPick && !selected ? (
+      {spotInfo || infoOpen ? null : planHead && !build && !planPick && !selected ? (
         <button key="ph" className={`board-hint glass turn-hint plan-hint ${planHead.status}`} onClick={() => setSheet('plan')}>
           <Icon name="plan" size={18} />
           {planHead.status === 'short' ? (
@@ -790,7 +807,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
         </div>
       )}
 
-      {room.canUndo && myTurn && !spotInfo && !robberOpen && !selected && !build && !planPick && (
+      {room.canUndo && myTurn && !spotInfo && !infoOpen && !selected && !build && !planPick && (
         <button
           key={`undo${pub.turn}`}
           className="undo-chip glass strong"
@@ -836,14 +853,14 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
       )}
       <FactPopup pack={pack} allowed={factsShown && showFact && !sheet && !showNudge && !notice && !placing} onRead={(f) => { setOpenFact(f); setSheet('fact'); }} />
 
-      {planReady && !spotInfo && !robberOpen && !build && !selected && !planPick && (
+      {planReady && !spotInfo && !infoOpen && !build && !selected && !planPick && (
         <button className="plan-run glass" disabled={busy} onClick={() => void runPlan()}>
           <Icon name="play" size={18} /> {L('Выполнить план · {a} из {b}', 'Жоспарды орындау · {a} / {b}', 'Run plan · {a} of {b}', { a: checked.filter((c) => c.status === 'ready').length, b: checked.length })}
         </button>
       )}
 
-      {showOffer && !spotInfo && !robberOpen && (tradeUi === 'swipe' ? <TradeSwipe {...offerProps} left={offersToMe.filter((t) => !t.responses?.[me]).length} /> : <TradeTable {...offerProps} />)}
-      {myTurn && pub.phase === 'main' && !!pub.trades?.length && sheet === null && !spotInfo && !robberOpen && !build && !selected && !planPick && (
+      {showOffer && !spotInfo && !infoOpen && (tradeUi === 'swipe' ? <TradeSwipe {...offerProps} left={offersToMe.filter((t) => !t.responses?.[me]).length} /> : <TradeTable {...offerProps} />)}
+      {myTurn && pub.phase === 'main' && !!pub.trades?.length && sheet === null && !spotInfo && !infoOpen && !build && !selected && !planPick && (
         <MyOffersStrip pub={pub} priv={priv} me={me} bans={bans} busy={busy} send={sendVoid} open={() => setSheet('trade')} />
       )}
 
@@ -1417,7 +1434,7 @@ export function PlayersBar({
             className={`pcell ${turn ? 'turn' : ''} ${turn && deadline ? 'timed' : ''} ${focused === id ? 'focused' : ''} ${!room.online[id] && !p.bot ? 'off' : ''}`}
             style={{ ['--pc' as string]: PLAYER_HEX[p.color], ['--pc-ink' as string]: inkOn(PLAYER_HEX[p.color]) }}
             onClick={() => onFocus?.(id)}
-            aria-label={L('{name}: {n} очков, карт {c}{aw}. Показать постройки', '{name}: {n} ұпай, {c} карта{aw}. Құрылыстарды көрсету', '{name}: {n} points, {c} cards{aw}. Show buildings', { name: p.name, n: p.points, c: p.resourceCount, aw: awardsOf(pub, id).map((a) => `, ${a === 'road' ? pack?.bonuses.longestRoad ?? L('самая длинная дорога', 'ең ұзын жол', 'longest road') : pack?.bonuses.largestArmy ?? L('самая большая армия', 'ең үлкен әскер', 'largest army')}`).join('') })}
+            aria-label={L('{name}: {n} очков, карт {c}, карт развития {d}{aw}. Показать постройки', '{name}: {n} ұпай, {c} карта, {d} даму картасы{aw}. Құрылыстарды көрсету', '{name}: {n} points, {c} cards, {d} development cards{aw}. Show buildings', { name: p.name, n: p.points, c: p.resourceCount, d: p.devCardCount, aw: awardsOf(pub, id).map((a) => `, ${a === 'road' ? pack?.bonuses.longestRoad ?? L('самая длинная дорога', 'ең ұзын жол', 'longest road') : pack?.bonuses.largestArmy ?? L('самая большая армия', 'ең үлкен әскер', 'largest army')}`).join('') })}
           >
             <span className="pc-ava">
               {turn && deadline && <TimerRing until={deadline} />}
@@ -1430,6 +1447,11 @@ export function PlayersBar({
               {compact && (
                 <span className={`pc-hc ${p.resourceCount > 7 ? 'over' : ''}`} title={L('Карт на руке', 'Қолдағы карталар', 'Cards in hand')}>
                   {p.resourceCount}
+                </span>
+              )}
+              {compact && (
+                <span className={`pc-dc ${p.devCardCount ? '' : 'zero'}`} title={L('Карт развития', 'Даму карталары', 'Development cards')}>
+                  {p.devCardCount}
                 </span>
               )}
               {!compact && p.knightsPlayed > 0 && (
@@ -1462,6 +1484,10 @@ export function PlayersBar({
                   <span className="pc-st" title={L('Карт на руке', 'Қолдағы карталар', 'Cards in hand')}>
                     <Icon name="hand" size={10} />
                     {p.resourceCount}
+                  </span>
+                  <span className="pc-st" title={L('Карт развития', 'Даму карталары', 'Development cards')}>
+                    <Icon name="cards" size={10} />
+                    {p.devCardCount}
                   </span>
                 </span>
               </span>

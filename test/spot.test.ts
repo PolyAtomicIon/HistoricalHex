@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { resourceMap, toPrivateView, toPublicView, topologyFor } from '../src/engine';
 import { robberStory } from '../src/app/RobberCard';
+import { roadChain } from '../src/app/RoadCard';
 import { nearestSpot, spotOptions } from '../src/app/spot';
 import { act, mainPhase, newGame, setHand } from './helpers';
 
@@ -67,6 +68,20 @@ describe('нажатие на карту', () => {
     expect(story('c')).toMatchObject({ by: 'b', victim: 'a' });
     expect(story('c').resource).toBeUndefined();
     expect(JSON.stringify(toPublicView(s).robber)).not.toContain('ore');
+  });
+
+  it('цепочка дорог: длина без ответвлений, чужой дом разрывает', () => {
+    const { s, t, v } = base();
+    s.buildings = {};
+    s.roads = {};
+    // три дороги из одной точки: путь 2, всего 3
+    for (const e of v.edges) s.roads[e] = 'a';
+    expect(roadChain(s, v.edges[0])).toMatchObject({ owner: 'a', total: 3 });
+    expect(roadChain(s, v.edges[0])!.path).toHaveLength(2);
+    // чужой дом в середине: каждая дорога сама по себе
+    s.buildings[v.id] = { owner: 'b', kind: 'settlement' };
+    expect(roadChain(s, v.edges[0])).toMatchObject({ total: 1, path: [v.edges[0]] });
+    expect(roadChain(s, [...t.edges.keys()].find((e) => !s.roads[e])!)).toBeNull();
   });
 
   it('ближайшее место: угол, ребро, середина гекса', () => {
