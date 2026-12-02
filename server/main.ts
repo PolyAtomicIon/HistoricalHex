@@ -218,6 +218,8 @@ Room.onWaiting = (room, pid) => {
   }, 8000);
 };
 
+Room.onRebind = (room, from, to) => appendPlan(room, { type: 'rebind', from, to });
+
 Room.onFinished = (room) => {
   try {
     const st = room.state!;

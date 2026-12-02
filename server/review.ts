@@ -8,6 +8,7 @@ import { analyzeGame, buildReview, dedupeLog, rowOf, segmentFor, type AnalyzeOpt
 import { exportCsv, exportMd, type ExportGame, type ExportLang } from '../src/review/export';
 import type { ReviewData, ReviewGame, ReviewGameRow } from '../src/review/types';
 import { gameStats, highlightsFor, type GameStats } from '../src/review/history';
+import { mergeRebinds } from '../src/review/rebind';
 import { lastFinishedSegment, tableReview, type TableReview } from '../src/review/table';
 import { historyOf, type FinishedGame } from './accounts';
 
@@ -37,7 +38,8 @@ function readLog(pin: string): LogLine[] | null {
     }
   }
   // После перезапуска сервера хвост журнала мог записаться дважды — повторы убираем
-  const lines = dedupeLog(raw);
+  // игрок сменил устройство — сводим его id в один
+  const lines = mergeRebinds(dedupeLog(raw));
   if (cache.size > 200) cache.clear();
   cache.set(pin, { mtime, lines });
   return lines;

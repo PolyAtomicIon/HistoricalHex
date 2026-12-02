@@ -101,6 +101,8 @@ export class Room {
   /** Вызывается один раз, когда партия закончилась (запись статистики). */
   static onFinished?: (room: Room) => void;
   /** Партия начала ждать человека (его ход, сброс) — для уведомлений «Твой ход». */
+  /** Место перешло на другое устройство — в журнал партии, чтобы разбор знал, что это тот же игрок. */
+  static onRebind?: (room: Room, from: PlayerId, to: PlayerId) => void;
   /** Два устройства одного аккаунта: права ведущего общие (ноутбук — экран, телефон — игрок). */
   static sameAccount?: (a: PlayerId, b: PlayerId) => boolean;
   static onWaiting?: (room: Room, pid: PlayerId) => void;
@@ -307,6 +309,7 @@ export class Room {
     this.seats.delete(oldId);
     this.seats.set(newId, { ...seat, id: newId });
     if (this.hostId === oldId) this.hostId = newId;
+    if (this.state) Room.onRebind?.(this, oldId, newId);
     if (this.state) {
       // id — случайные строки, в состоянии они встречаются только как id игрока
       this.state = normalizeState(JSON.parse(JSON.stringify(this.state).split(JSON.stringify(oldId)).join(JSON.stringify(newId))));
