@@ -553,6 +553,17 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
       </div>
 
       <header className="hud-top" ref={hudRef}>
+        {roll && (
+          <RollChip
+            key={roll.key}
+            roll={roll}
+            away={!!focusPlayer}
+            onClick={() => {
+              setInfoTab('nums');
+              setSheet('info');
+            }}
+          />
+        )}
         <PlayersBar
           pub={pubShown}
           room={room}
@@ -576,17 +587,6 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
           )}
         </span>
       </header>
-
-      {roll && !focusPlayer && (
-        <RollChip
-          key={roll.key}
-          roll={roll}
-          onClick={() => {
-            setInfoTab('nums');
-            setSheet('info');
-          }}
-        />
-      )}
 
       {/* Верх экрана — одна колонка: статус, захват, уведомления. Ничего не накладывается. */}
       <div className="hud-stack">

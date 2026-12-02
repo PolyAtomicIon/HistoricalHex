@@ -76,6 +76,8 @@ export function usePanZoom(enabled: boolean) {
   const onPointerDown = (e: RPointerEvent) => {
     if (!enabled) return;
     cancelAnimationFrame(anim.current);
+    // новый первый палец: забываем «потерянные» касания, иначе один палец считался бы щипком
+    if (e.isPrimary) pts.current.clear();
     pts.current.set(e.pointerId, local(e));
     const p = [...pts.current.values()];
     if (p.length === 1) {
@@ -89,7 +91,7 @@ export function usePanZoom(enabled: boolean) {
     }
   };
 
-  const onPointerMove = (e: RPointerEvent) => {
+  const onPointerMove = (e: PointerEvent) => {
     if (!enabled || !pts.current.has(e.pointerId) || !g.current) return;
     pts.current.set(e.pointerId, local(e));
     const p = [...pts.current.values()];
@@ -115,11 +117,6 @@ export function usePanZoom(enabled: boolean) {
       st.sx = p[0].x;
       st.sy = p[0].y;
       trail.current = [];
-      try {
-        ref.current?.setPointerCapture(e.pointerId);
-      } catch {
-        /* палец уже убран */
-      }
       return;
     }
     const nx = st.x0 + dx;
@@ -132,7 +129,7 @@ export function usePanZoom(enabled: boolean) {
     apply(true);
   };
 
-  const end = (e: RPointerEvent) => {
+  const end = (e: PointerEvent) => {
     if (!pts.current.has(e.pointerId)) return;
     pts.current.delete(e.pointerId);
     if (pts.current.size === 1) {
@@ -169,6 +166,23 @@ export function usePanZoom(enabled: boolean) {
       g.current = null;
     }
   };
+
+  // Движение и отпускание слушаем на окне: палец может уйти за карту, а Safari при смене цели шлёт лишний «выход»
+  const live = useRef({ onPointerMove, end });
+  live.current = { onPointerMove, end };
+  useEffect(() => {
+    if (!enabled) return;
+    const move = (e: PointerEvent) => live.current.onPointerMove(e);
+    const up = (e: PointerEvent) => live.current.end(e);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+  }, [enabled]);
 
   const onClickCapture = (e: React.MouseEvent) => {
     if (suppress.current) {
@@ -222,7 +236,7 @@ export function usePanZoom(enabled: boolean) {
     reset,
     fitTo,
     handlers: enabled
-      ? { onPointerDown, onPointerMove, onPointerUp: end, onPointerCancel: end, onPointerLeave: end, onClickCapture }
+      ? { onPointerDown, onClickCapture }
       : {},
   };
 }

@@ -47,6 +47,11 @@ export function App() {
           )}
         </div>
       )}
+      {state.outdated && (
+        <button className="toast glass update-toast" onClick={() => location.reload()}>
+          {L('Вышло обновление — нажми, чтобы обновить', 'Жаңарту шықты — жаңарту үшін бас', 'Update available. Tap to refresh')}
+        </button>
+      )}
       {state.status === 'offline' && (
         <div className="toast glass bad" role="status" style={{ pointerEvents: 'none' }}>
           {L('Нет связи — переподключаемся…', 'Байланыс жоқ — қайта қосылып жатырмыз…', 'No connection — reconnecting…')}

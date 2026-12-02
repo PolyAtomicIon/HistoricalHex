@@ -64,6 +64,8 @@ export interface ConnState {
   status: 'connecting' | 'online' | 'offline';
   me?: PlayerId;
   room?: RoomView;
+  /** Вышла новая версия игры, а открыта старая страница. */
+  outdated?: boolean;
   /** Ошибка, после которой комнату надо покинуть (PIN не найден, комнату закрыли). */
   fatal?: string;
   /** Последняя некритичная ошибка (тост). */
@@ -175,6 +177,7 @@ class Connection {
       if (this.resume) ws.send(JSON.stringify(this.resume));
       for (const m of this.outbox.splice(0)) ws.send(JSON.stringify(m));
       this.patch({ status: 'online' });
+      void this.checkUpdate();
     };
     ws.onmessage = (e) => {
       this.lastHeard = Date.now();
@@ -189,6 +192,19 @@ class Connection {
       const delay = Math.min(8000, 400 * 2 ** this.retry++);
       setTimeout(() => this.connect(), delay);
     };
+  }
+
+  /** После выкладки сервер перезапускается и все переподключаются — тут и видно, что страница устарела. */
+  private async checkUpdate(): Promise<void> {
+    if (!import.meta.env.PROD || this.state.outdated) return;
+    try {
+      const html = await (await fetch(import.meta.env.BASE_URL, { cache: 'no-store' })).text();
+      const now = /assets\/main-[\w-]+\.js/.exec(html)?.[0];
+      const mine = [...document.scripts].map((s) => /assets\/main-[\w-]+\.js/.exec(s.src)?.[0]).find(Boolean);
+      if (now && mine && now !== mine) this.patch({ outdated: true });
+    } catch {
+      /* нет сети — проверим при следующем подключении */
+    }
   }
 
   private onMessage(m: ServerMsg): void {

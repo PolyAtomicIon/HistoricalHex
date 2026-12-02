@@ -22,12 +22,12 @@ export function useShownRoll(pub: PublicState): { dice: [number, number]; total:
   return { dice: shown.dice, total: shown.dice[0] + shown.dice[1], fresh: rolled && shown.key === key, key: shown.key };
 }
 
-export function RollChip({ roll, onClick }: { roll: NonNullable<ReturnType<typeof useShownRoll>>; onClick: () => void }) {
+export function RollChip({ roll, away, onClick }: { roll: NonNullable<ReturnType<typeof useShownRoll>>; /** Открыта карточка игрока: на телефоне числу там нет места. */ away?: boolean; onClick: () => void }) {
   const { dice, total, fresh } = roll;
   return (
     <button
       key={roll.key}
-      className={`roll-chip glass ${fresh ? 'fresh' : ''} ${total === 7 ? 'seven' : total === 6 || total === 8 ? 'red' : ''}`}
+      className={`roll-chip glass ${fresh ? 'fresh' : ''} ${away ? 'away' : ''} ${total === 7 ? 'seven' : total === 6 || total === 8 ? 'red' : ''}`}
       onClick={onClick}
       aria-label={fresh ? L('Выпало {n}', '{n} түсті', 'Rolled {n}', { n: total }) : L('Прошлый бросок: {n}', 'Алдыңғы лақтыру: {n}', 'Last roll: {n}', { n: total })}
     >
