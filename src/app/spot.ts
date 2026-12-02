@@ -1,6 +1,6 @@
 // Нажатие прямо на карту: что можно построить в этом месте, чего не хватает и почему нельзя.
 
-import type { EdgeId, PlayerId, PrivateView, PublicState, ResourceMap, VertexId } from '../engine';
+import type { EdgeId, HexId, PlayerId, PrivateView, PublicState, ResourceMap, VertexId } from '../engine';
 import { COSTS, canBuildRoad, canBuildSettlement, hasResources, satisfiesDistance, topologyFor } from '../engine';
 import { L } from '../i18n/l';
 import { missingOf, settlementRoutes } from './planner';
@@ -8,9 +8,10 @@ import { missingOf, settlementRoutes } from './planner';
 export interface Spot {
   vertex?: VertexId;
   edge?: EdgeId;
+  hex?: HexId;
 }
 
-/** Ближайшее место к точке: угол важнее ребра; середина гекса — ничего. Сторона гекса = side. */
+/** Ближайшее место к точке: угол важнее ребра, дальше — сам гекс. Сторона гекса = side. */
 export function nearestSpot(
   topo: ReturnType<typeof topologyFor>,
   pos: (v: VertexId) => { x: number; y: number } | undefined,
@@ -36,7 +37,15 @@ export function nearestSpot(
     const d = Math.hypot(a.x + (b.x - a.x) * k - x, a.y + (b.y - a.y) * k - y);
     if (!be || d < be.d) be = { id, d };
   }
-  return be && be.d < side * 0.34 ? { edge: be.id } : null;
+  if (be && be.d < side * 0.34) return { edge: be.id };
+  for (const [id, h] of topo.hexes) {
+    const ps = h.vertices.map(pos).filter((p) => !!p);
+    if (ps.length < 6) continue;
+    const cx = ps.reduce((n, p) => n + p!.x, 0) / 6;
+    const cy = ps.reduce((n, p) => n + p!.y, 0) / 6;
+    if (Math.hypot(cx - x, cy - y) < side * 0.8) return { hex: id };
+  }
+  return null;
 }
 
 export interface SpotOption {

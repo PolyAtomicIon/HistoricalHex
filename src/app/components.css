@@ -8000,3 +8000,12 @@ html[data-theme='light'] :is(.tw-face, .tt, .spot, .ms-row) { background: rgba(2
   .board-hint, .plan-run, .fact-pop, .fact-chip, .wait-fact, .confirm, .undo-chip, .rob-pick, .steal-pop.dock-pop { margin-bottom: 0; }
 }
 .update-toast { border: 0; color: inherit; font: inherit; font-weight: 700; min-height: 44px; cursor: pointer; }
+
+/* Карточка разбойника */
+.rbc-head { display: flex; align-items: baseline; gap: 10px; }
+.rbc-head b { font: 800 17px/1.2 var(--f-display); }
+.rbc-head small, .rbc-res { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.rbc-blocked { display: flex; flex-direction: column; gap: 6px; }
+.rbc-blocked > small { font-size: 13px; color: var(--ink-2); }
+.rbc-blocked > span { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.rbc-p { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }

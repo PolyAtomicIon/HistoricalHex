@@ -528,11 +528,16 @@ function moveRobberAndSteal(
 
   s.robberHex = hex;
   events.push({ type: 'robberMoved', player: pid, hex });
+  // рыцарь или семёрка — что было последним перед перестановкой
+  const cause = [...s.log].reverse().find((e) => e.type === 'diceRolled' || (e.type === 'devCardPlayed' && e.card === 'knight'));
+  s.robber = { by: pid, via: cause?.type === 'devCardPlayed' ? 'knight' : 'seven', turn: s.turn };
   if (target) {
     const resource = randomCard(s.players[target].resources, rng);
     s.players[target].resources[resource] -= 1;
     s.players[pid].resources[resource] += 1;
     events.push({ type: 'stole', thief: pid, victim: target, resource });
+    s.robber.victim = target;
+    s.robber.resource = resource;
   }
   s.phase = s.resumePhase ?? 'main';
   delete s.resumePhase;

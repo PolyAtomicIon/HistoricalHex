@@ -38,6 +38,7 @@ import { TurnSettings } from './TurnSettings';
 import { IncomingTrade, TradeSheet } from './trade';
 import { RollChip, useShownRoll } from './RollChip';
 import { SpotCard } from './SpotCard';
+import { RobberCard } from './RobberCard';
 import { spotOptions } from './spot';
 import type { Spot, SpotOption } from './spot';
 import { HandMini, RES_COLOR, ResChips, ResourcePicker, ResourceStepper, TradeGrid, sum } from './widgets';
@@ -407,6 +408,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
 
   const spotOn = !planPick && !build && sheet === null && (pub.phase === 'main' || pub.phase === 'roll' || pub.phase === 'discard' || (pub.phase === 'moveRobber' && !myTurn));
   const spotInfo = spot && spotOn ? spotOptions(pub, priv, me, spot) : null;
+  const robberOpen = !!spot?.hex && spotOn && spot.hex === pub.robberHex;
   const canBuildNow = myTurn && pub.phase === 'main';
   const buildSpot = async (o: SpotOption) => {
     const action: Action = o.kind === 'road' ? { type: 'buildRoad', edge: o.at } : o.kind === 'settlement' ? { type: 'buildSettlement', vertex: o.at } : { type: 'buildCity', vertex: o.at };
@@ -426,6 +428,10 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
   const onSpot = (s: Spot | null) => {
     if (!spotOn) return;
     const now = Date.now();
+    if (s?.hex && s.hex === pub.robberHex) {
+      sfx.play('tick');
+      return setSpot(spot?.hex === s.hex ? null : { ...s, t: now });
+    }
     const same = !!s && !!spot && s.vertex === spot.vertex && s.edge === spot.edge;
     // второе нажатие на то же место — построить
     const first = spotInfo?.options[0];
@@ -743,6 +749,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
         </div>
       )}
 
+      {robberOpen && <RobberCard pub={pub} priv={priv} me={me} pack={pack} onClose={() => setSpot(null)} />}
       {spotInfo && (
         <SpotCard
           options={spotInfo.options}
@@ -761,7 +768,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
         />
       )}
 
-      {spotInfo ? null : planHead && !build && !planPick && !selected ? (
+      {spotInfo || robberOpen ? null : planHead && !build && !planPick && !selected ? (
         <button key="ph" className={`board-hint glass turn-hint plan-hint ${planHead.status}`} onClick={() => setSheet('plan')}>
           <Icon name="plan" size={18} />
           {planHead.status === 'short' ? (
@@ -783,7 +790,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
         </div>
       )}
 
-      {room.canUndo && myTurn && !spotInfo && !selected && !build && !planPick && (
+      {room.canUndo && myTurn && !spotInfo && !robberOpen && !selected && !build && !planPick && (
         <button
           key={`undo${pub.turn}`}
           className="undo-chip glass strong"
@@ -829,14 +836,14 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
       )}
       <FactPopup pack={pack} allowed={factsShown && showFact && !sheet && !showNudge && !notice && !placing} onRead={(f) => { setOpenFact(f); setSheet('fact'); }} />
 
-      {planReady && !spotInfo && !build && !selected && !planPick && (
+      {planReady && !spotInfo && !robberOpen && !build && !selected && !planPick && (
         <button className="plan-run glass" disabled={busy} onClick={() => void runPlan()}>
           <Icon name="play" size={18} /> {L('Выполнить план · {a} из {b}', 'Жоспарды орындау · {a} / {b}', 'Run plan · {a} of {b}', { a: checked.filter((c) => c.status === 'ready').length, b: checked.length })}
         </button>
       )}
 
-      {showOffer && !spotInfo && (tradeUi === 'swipe' ? <TradeSwipe {...offerProps} left={offersToMe.filter((t) => !t.responses?.[me]).length} /> : <TradeTable {...offerProps} />)}
-      {myTurn && pub.phase === 'main' && !!pub.trades?.length && sheet === null && !spotInfo && !build && !selected && !planPick && (
+      {showOffer && !spotInfo && !robberOpen && (tradeUi === 'swipe' ? <TradeSwipe {...offerProps} left={offersToMe.filter((t) => !t.responses?.[me]).length} /> : <TradeTable {...offerProps} />)}
+      {myTurn && pub.phase === 'main' && !!pub.trades?.length && sheet === null && !spotInfo && !robberOpen && !build && !selected && !planPick && (
         <MyOffersStrip pub={pub} priv={priv} me={me} bans={bans} busy={busy} send={sendVoid} open={() => setSheet('trade')} />
       )}
 

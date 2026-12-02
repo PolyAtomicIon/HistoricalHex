@@ -91,6 +91,8 @@ export interface GameState {
   settings: GameSettings;
   board: Board;
   robberHex: HexId;
+  /** Кто и как поставил разбойника сюда, у кого забрал карту. resource — тайна вора и жертвы. */
+  robber?: { by: PlayerId; via: 'seven' | 'knight'; turn: number; victim?: PlayerId; resource?: import('./types').Resource };
   players: Record<PlayerId, Player>;
   /** Порядок ходов. */
   order: PlayerId[];

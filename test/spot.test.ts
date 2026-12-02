@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { resourceMap, toPrivateView, toPublicView, topologyFor } from '../src/engine';
+import { robberStory } from '../src/app/RobberCard';
 import { nearestSpot, spotOptions } from '../src/app/spot';
-import { mainPhase, newGame, setHand } from './helpers';
+import { act, mainPhase, newGame, setHand } from './helpers';
 
 const base = () => {
   const s = mainPhase(newGame(3));
@@ -50,6 +51,22 @@ describe('нажатие на карту', () => {
     expect(e2[0].roads.length).toBeGreaterThan(0);
     s.roads[e2[0].roads[0]] = 'a';
     expect(ask(s, { vertex: two })!.options[0]).toMatchObject({ kind: 'settlement', roads: [] });
+  });
+
+  it('разбойник: кто поставил, у кого забрал; карту знают только вор и жертва', () => {
+    let { s, v } = base(); // eslint-disable-line prefer-const
+    setHand(s, 'a', resourceMap({ ore: 1 }));
+    setHand(s, 'b', {});
+    s.current = s.order.indexOf('b');
+    s.phase = 'moveRobber';
+    const hex = v.hexes.find((h) => h !== s.robberHex)!;
+    s = act(s, 'b', { type: 'moveRobber', hex });
+    const story = (me: string) => robberStory(toPublicView(s), toPrivateView(s, me));
+    expect(story('b')).toMatchObject({ by: 'b', victim: 'a', resource: 'ore' });
+    expect(story('a').resource).toBe('ore');
+    expect(story('c')).toMatchObject({ by: 'b', victim: 'a' });
+    expect(story('c').resource).toBeUndefined();
+    expect(JSON.stringify(toPublicView(s).robber)).not.toContain('ore');
   });
 
   it('ближайшее место: угол, ребро, середина гекса', () => {

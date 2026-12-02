@@ -53,6 +53,8 @@ export interface PrivateView {
   tradeRatios: Record<Resource, number>;
   /** Последние кражи с участием игрока — с указанием ресурса. */
   steals: LogEntry[];
+  /** Карта, забранная последней перестановкой разбойника, — если я вор или жертва. */
+  robberTake?: Resource;
 }
 
 export function toPublicView(s: GameState): PublicState {
@@ -76,8 +78,10 @@ export function toPublicView(s: GameState): PublicState {
       ...(p.kicked ? { kicked: true } : {}),
     };
   }
+  const { resource: _taken, ...robber } = rest.robber ?? { resource: undefined };
   return {
     ...structuredClone(rest),
+    ...(rest.robber ? { robber: robber as GameState['robber'] } : {}),
     players: publicPlayers,
     devDeckCount: devDeck.length,
     log: log.map((e) => {
@@ -132,5 +136,6 @@ export function toPrivateView(s: GameState, pid: PlayerId): PrivateView {
     mustDiscard: s.pendingDiscards?.[pid] ?? 0,
     tradeRatios: tradeRatios(s, pid),
     steals: s.log.filter((e) => e.type === 'stole' && (e.thief === pid || e.victim === pid)).slice(-5),
+    ...(s.robber?.resource && (s.robber.by === pid || s.robber.victim === pid) ? { robberTake: s.robber.resource } : {}),
   };
 }
