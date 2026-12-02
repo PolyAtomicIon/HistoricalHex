@@ -1438,7 +1438,7 @@ export function PlayersBar({
             className={`pcell ${turn ? 'turn' : ''} ${turn && deadline ? 'timed' : ''} ${focused === id ? 'focused' : ''} ${!room.online[id] && !p.bot ? 'off' : ''}`}
             style={{ ['--pc' as string]: PLAYER_HEX[p.color], ['--pc-ink' as string]: inkOn(PLAYER_HEX[p.color]) }}
             onClick={() => onFocus?.(id)}
-            aria-label={L('{name}: {n} очков, карт {c}, карт развития {d}{aw}. Показать постройки', '{name}: {n} ұпай, {c} карта, {d} даму картасы{aw}. Құрылыстарды көрсету', '{name}: {n} points, {c} cards, {d} development cards{aw}. Show buildings', { name: p.name, n: p.points, c: p.resourceCount, d: p.devCardCount, aw: awardsOf(pub, id).map((a) => `, ${a === 'road' ? pack?.bonuses.longestRoad ?? L('самая длинная дорога', 'ең ұзын жол', 'longest road') : pack?.bonuses.largestArmy ?? L('самая большая армия', 'ең үлкен әскер', 'largest army')}`).join('') })}
+            aria-label={L('{name}: {n} очков, карт {c}, карт развития {d}, рыцарей {k}{aw}. Показать постройки', '{name}: {n} ұпай, {c} карта, {d} даму картасы, {k} рыцарь{aw}. Құрылыстарды көрсету', '{name}: {n} points, {c} cards, {d} development cards, {k} knights{aw}. Show buildings', { name: p.name, n: p.points, c: p.resourceCount, d: p.devCardCount, k: p.knightsPlayed, aw: awardsOf(pub, id).map((a) => `, ${a === 'road' ? pack?.bonuses.longestRoad ?? L('самая длинная дорога', 'ең ұзын жол', 'longest road') : pack?.bonuses.largestArmy ?? L('самая большая армия', 'ең үлкен әскер', 'largest army')}`).join('') })}
           >
             <span className="pc-ava">
               {turn && deadline && <TimerRing until={deadline} />}
@@ -1451,6 +1451,12 @@ export function PlayersBar({
               {compact && (
                 <span className={`pc-hc ${p.resourceCount > 7 ? 'over' : ''}`} title={L('Карт на руке', 'Қолдағы карталар', 'Cards in hand')}>
                   {p.resourceCount}
+                </span>
+              )}
+              {compact && p.knightsPlayed > 0 && (
+                <span className="pc-kc" title={L('Сыграно рыцарей', 'Ойналған рыцарьлар', 'Knights played')}>
+                  <Icon name="army" size={8} />
+                  {p.knightsPlayed}
                 </span>
               )}
               {compact && (

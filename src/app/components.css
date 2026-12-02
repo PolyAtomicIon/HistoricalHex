@@ -8052,3 +8052,6 @@ html[data-theme='light'] .fc-awards { color: #7a5200; }
   .hud-stack > .blocked-chip .bc-text small { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (max-width: 599px) { .hud-btns > .fab:not(.info-fab) { height: max(58px, var(--pbar-h, 58px)); } }
+
+/* Сыгранные рыцари: слева сверху у аватара */
+.pc-kc { position: absolute; left: -9px; top: -5px; height: 15px; padding: 0 3px 0 2px; border-radius: 8px; display: inline-flex; align-items: center; gap: 1px; font: 800 11px/1 var(--f-ui, system-ui); font-variant-numeric: tabular-nums; background: #b53a2d; color: #fff; }
