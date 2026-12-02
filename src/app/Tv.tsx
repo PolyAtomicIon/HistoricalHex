@@ -305,6 +305,8 @@ export function Tv({ room, pack, screen = true }: { room: RoomView; pack: LorePa
         </div>
       </aside>
 
+      {/* Вид карты, звук, ведущий и кнопки зрителя — в одной строке, ничего не накладывается */}
+      <div className="tv-bar">
       <div className="tv-modes glass">
         {(['2d', '3d'] as const).map((m) => (
           <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
@@ -364,6 +366,7 @@ export function Tv({ room, pack, screen = true }: { room: RoomView; pack: LorePa
           </div>
         )
       )}
+      </div>
 
       {pub.phase === 'finished' && !finalShut && (
         <div className="tv-final" role="dialog" aria-label={L('Итоги стола', 'Үстел қорытындысы', 'Table results')}>

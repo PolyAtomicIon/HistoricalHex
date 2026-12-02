@@ -8086,3 +8086,10 @@ html[data-theme='light'] .fc-awards { color: #7a5200; }
 .tv-player .dot { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.75); }
 .tv-aw { flex: none; display: flex; gap: 4px; }
 .tv-aw > span { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #f2c14e; color: #2a1d00; }
+
+/* ТВ и зритель: переключатели и кнопки рядом, по центру внизу */
+.tv-bar { position: absolute; z-index: 7; left: 12px; right: 12px; bottom: calc(var(--safe-b) + 16px); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; pointer-events: none; }
+.tv-bar > * { pointer-events: auto; }
+.tv-bar > .tv-modes, .tv-bar > .tv-watch, .tv-bar > .tv-actions { position: relative; left: auto; right: auto; bottom: auto; transform: none; margin: 0; }
+.tv-bar > .tv-modes { padding: 6px; }
+.tv-bar > .tv-modes button { min-height: 44px; display: grid; place-items: center; }
