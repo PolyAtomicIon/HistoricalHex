@@ -128,6 +128,9 @@ export function tableStats(seg: LogLine[]): Omit<TableReview, 'awards'> {
       case 'bankTrade':
         if (p) P(p).bank++;
         break;
+      case 'bankTradeUndone':
+        if (p) P(p).bank--;
+        break;
       case 'stole':
         if (typeof e.thief === 'string') P(e.thief).stole++;
         if (typeof e.victim === 'string') P(e.victim).stolen++;

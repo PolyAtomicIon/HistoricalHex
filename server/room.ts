@@ -486,7 +486,7 @@ export class Room {
 
   hostAction(me: PlayerId, action: HostAction): Promise<ActionResult> {
     return this.enqueue(() => {
-      if (me !== this.hostId) return { ok: false, error: 'Это может только ведущий' };
+      if (!this.isHost(me)) return { ok: false, error: 'Это может только ведущий' };
       if (this.paused) return { ok: false, error: 'Партия на паузе' };
       return this.applyHost(action);
     });

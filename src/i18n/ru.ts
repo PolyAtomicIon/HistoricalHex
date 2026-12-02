@@ -176,6 +176,8 @@ export function eventText(e: GameEvent, name: Names): string | null {
         '{p} trades with the bank: {a} ×{ac} → {b} ×{bc}',
         { p: name(e.player), a: RESOURCE_NAME[e.give], ac: e.giveCount, b: RESOURCE_NAME[e.receive], bc: e.receiveCount },
       );
+    case 'bankTradeUndone':
+      return L('{p} отменяет обмен с банком', '{p} банкпен айырбасты болдырмайды', '{p} undoes the bank trade', { p: name(e.player) });
     case 'tradeOffered':
       return L('{p} предлагает обмен: {a} → {b}', '{p} айырбас ұсынады: {a} → {b}', '{p} offers a trade: {a} → {b}', { p: name(e.player), a: resourcesText(e.give) || L('что угодно', 'кез келген', 'anything'), b: resourcesText(e.want) || L('что угодно', 'кез келген', 'anything') });
     case 'tradeResponded':

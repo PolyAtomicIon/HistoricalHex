@@ -291,6 +291,7 @@ function logRows(x: ExportGame, lang: ExportLang): (string | number)[][] {
       case 'robberMoved':
         det = String(e.hex);
         break;
+      case 'bankTradeUndone':
       case 'bankTrade':
         det = `${e.giveCount} ${R[String(e.give)]} → ${e.receiveCount} ${R[String(e.receive)]}`;
         break;

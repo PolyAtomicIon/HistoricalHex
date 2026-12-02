@@ -335,6 +335,26 @@ const HANDLERS: Handlers = {
     s.bank[a.receive] -= times;
     p.resources[a.receive] += times;
     c.events.push({ type: 'bankTrade', player: actor, give: a.give, giveCount, receive: a.receive, receiveCount: times });
+    s.lastBank = { give: a.give, giveCount, receive: a.receive, receiveCount: times };
+  },
+
+  undoBankTrade(c) {
+    requireTurn(c);
+    requirePhase(c, 'main');
+    const { s, actor } = c;
+    const t = s.lastBank;
+    if (!t) fail('Нет обмена с банком, который можно отменить');
+    const p = s.players[actor];
+    if (p.resources[t.receive] < t.receiveCount) fail('Карты из банка уже потрачены — отменить нельзя');
+    // иначе можно было бы поставить гавань и переобменять по новому курсу
+    if (tradeRatios(s, actor)[t.give] * t.receiveCount !== t.giveCount) fail('Курс уже другой — отменить нельзя');
+    if (s.bank[t.give] < t.giveCount) fail('В банке не осталось столько карт этого ресурса');
+    p.resources[t.receive] -= t.receiveCount;
+    s.bank[t.receive] += t.receiveCount;
+    s.bank[t.give] -= t.giveCount;
+    p.resources[t.give] += t.giveCount;
+    delete s.lastBank;
+    c.events.push({ type: 'bankTradeUndone', player: actor, ...t });
   },
 
   offerTrade(c, a) {
@@ -461,6 +481,7 @@ function passTurn(s: GameState, events: GameEvent[]): void {
   delete s.resumePhase;
   delete s.roadBuildingLeft;
   delete s.pendingDiscards;
+  delete s.lastBank;
   s.devCardPlayed = false;
   s.current = (s.current + 1) % s.order.length;
   s.turn += 1;

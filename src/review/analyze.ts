@@ -187,6 +187,9 @@ export function analyzeGame(row: ReviewGameRow, g: FinishedLike, seg: LogLine[],
       case 'bankTrade':
         if (e.player === mePid) (Number(e.giveCount) >= 4 ? bank4++ : bankPort++);
         break;
+      case 'bankTradeUndone':
+        if (e.player === mePid) (Number(e.giveCount) >= 4 ? bank4-- : bankPort--);
+        break;
       case 'stole':
         if (e.victim === mePid) stolen++;
         if (e.thief === mePid) stole++;

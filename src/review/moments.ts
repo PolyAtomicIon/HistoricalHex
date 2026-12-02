@@ -636,6 +636,15 @@ export function analyzeMoments(segAll: LogLine[], board: Board, g: FinishedLike,
         if (mine) act({ a: 'bank', at: sec(t), give, giveCount: Number(e.giveCount), receive, receiveCount: Number(e.receiveCount) });
         break;
       }
+      case 'bankTradeUndone': {
+        hand(p!).add({ [e.receive as Resource]: Number(e.receiveCount) }, -1);
+        hand(p!).add({ [e.give as Resource]: Number(e.giveCount) });
+        if (mine && cur) {
+          const i = cur.acts.map((x) => x.a).lastIndexOf('bank');
+          if (i >= 0) cur.acts.splice(i, 1);
+        }
+        break;
+      }
       case 'tradeOffered':
         if (mine && cur) cur.offers = (cur.offers ?? 0) + 1;
         break;

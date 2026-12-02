@@ -23,6 +23,7 @@ export function hostCues(e: GameEvent): Cue[] {
       return [['robber']];
     case 'tradeCompleted':
     case 'bankTrade':
+    case 'bankTradeUndone':
       return [['trade']];
     case 'devCardPlayed':
       return [['card']];
@@ -57,6 +58,7 @@ export function playerCues(e: GameEvent, me: PlayerId): Cue[] {
     case 'tradeCompleted':
       return e.from === me || e.to === me ? [['trade']] : [];
     case 'bankTrade':
+    case 'bankTradeUndone':
       return e.player === me ? [['trade']] : [];
     case 'built':
       return e.player === me ? [['build']] : [];

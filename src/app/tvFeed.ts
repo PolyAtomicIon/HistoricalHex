@@ -68,6 +68,8 @@ export function feedItem(e: GameEvent, key: number, pack: LorePack, name: (id?: 
       return { key, who: e.player, icon: 'bank', text: L('из банка', 'банктен', 'from the bank'), res: count(e.resources) };
     case 'monopoly':
       return { key, who: e.player, icon: 'crown', text: L('монополия', 'монополия', 'monopoly'), res: [{ r: e.resource, n: e.total }] };
+    case 'bankTradeUndone':
+      return { key, who: e.player, icon: 'undo', text: L('отмена обмена с банком', 'банк айырбасын болдырмау', 'bank trade undone'), res: [{ r: e.receive, n: e.receiveCount }], get: [{ r: e.give, n: e.giveCount }] };
     case 'bankTrade':
       return { key, who: e.player, icon: 'bank', text: L('банк', 'банк', 'bank'), res: [{ r: e.give, n: e.giveCount }], get: [{ r: e.receive, n: e.receiveCount }] };
     case 'tradeCompleted':

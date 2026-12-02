@@ -35,7 +35,7 @@ import { playerClusters } from './clusters';
 import { PlayerProfileCard } from './Profile';
 import { enablePush, pushSupport } from './pwa';
 import { TurnSettings } from './TurnSettings';
-import { IncomingTrade, TradeSheet } from './trade';
+import { IncomingTrade, TradeSheet, UndoBank, canUndoBank } from './trade';
 import { RollChip, useShownRoll } from './RollChip';
 import { SpotCard } from './SpotCard';
 import { RobberCard } from './RobberCard';
@@ -819,6 +819,10 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
         >
           <Icon name="undo" size={18} /> {L('Отменить:', 'Болдырмау:', 'Undo:')} {room.canUndo === 'road' ? L('дорогу', 'жолды', 'road') : room.canUndo === 'settlement' ? L('поселение', 'қонысты', 'settlement') : L('город', 'қаланы', 'city')}
         </button>
+      )}
+
+      {!room.canUndo && myTurn && canUndoBank(pub, priv) && !spotInfo && !infoOpen && !selected && !build && !planPick && sheet === null && !pub.trades?.length && (
+        <UndoBank pub={pub} busy={busy} send={sendVoid} className="undo-chip glass strong" />
       )}
 
       {notice && !placing && (

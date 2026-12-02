@@ -16,6 +16,8 @@ export type Action =
   | { type: 'playYearOfPlenty'; resources: [Resource, Resource] }
   | { type: 'playMonopoly'; resource: Resource }
   | { type: 'bankTrade'; give: Resource; receive: Resource; times?: number }
+  /** Отменить последний обмен с банком за этот ход. */
+  | { type: 'undoBankTrade' }
   /** give / want — с точки зрения активного игрока. */
   /** to — кому предложение (по умолчанию всем). */
   | { type: 'offerTrade'; give: ResourceMap; want: ResourceMap; to?: PlayerId[]; /** Обменяться с первым согласным сразу, без подтверждения. */ auto?: boolean }

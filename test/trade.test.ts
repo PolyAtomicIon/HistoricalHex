@@ -193,3 +193,32 @@ describe('быстрый и свободный обмен', () => {
     expect(s.players.a.resources).toMatchObject({ sheep: 0, ore: 1 });
   });
 });
+
+describe('отмена обмена с банком', () => {
+  const traded = () => {
+    const s = mainPhase(newGame(3));
+    setHand(s, 'a', { brick: 4 });
+    return act(s, 'a', { type: 'bankTrade', give: 'brick', receive: 'ore' });
+  };
+  it('возвращает карты и банк; второй раз отменять нечего', () => {
+    let s = traded();
+    const before = { ...s.bank };
+    s = act(s, 'a', { type: 'undoBankTrade' });
+    expect(s.players.a.resources).toMatchObject({ brick: 4, ore: 0 });
+    expect(s.bank).toMatchObject({ brick: before.brick - 4, ore: before.ore + 1 });
+    expect(actFail(s, 'a', { type: 'undoBankTrade' })).toBe('Нет обмена с банком, который можно отменить');
+  });
+  it('нельзя, если карта потрачена, курс изменился, ход не мой или кончился', () => {
+    let s = traded();
+    actFail(s, 'b', { type: 'undoBankTrade' });
+    const spent = structuredClone(s);
+    setHand(spent, 'a', {});
+    expect(actFail(spent, 'a', { type: 'undoBankTrade' })).toBe('Карты из банка уже потрачены — отменить нельзя');
+    const harbor = structuredClone(s);
+    const t = topologyFor(harbor.board.layout);
+    harbor.buildings[t.edges.get(harbor.board.harbors.find((h) => h.type === 'any')!.edge)!.vertices[0]] = { owner: 'a', kind: 'settlement' };
+    expect(actFail(harbor, 'a', { type: 'undoBankTrade' })).toBe('Курс уже другой — отменить нельзя');
+    s = act(s, 'a', { type: 'endTurn' });
+    expect(s.lastBank).toBeUndefined();
+  });
+});

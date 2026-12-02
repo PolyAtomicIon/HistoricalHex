@@ -95,6 +95,8 @@ export function logText(e: GameEvent, c: LogCtx): Omit<LogEntry, 'key'> | null {
       return { text: L('{p} берёт из банка: {x}', '{p} банктен алады: {x}', '{p} takes from the bank: {x}', { p: n(e.player), x: e.resources.map(res).join(', ') }), who: e.player };
     case 'monopoly':
       return { text: L('{p} забирает весь {r} у всех ({n})', '{p} бәрінен барлық {r} жинайды ({n})', '{p} takes all {r} from everyone ({n})', { p: n(e.player), r: res(e.resource), n: e.total }), who: e.player };
+    case 'bankTradeUndone':
+      return { text: L('{p} отменяет обмен с банком', '{p} банкпен айырбасты болдырмайды', '{p} undoes the bank trade', { p: n(e.player) }), who: e.player };
     case 'bankTrade':
       return {
         text: L(

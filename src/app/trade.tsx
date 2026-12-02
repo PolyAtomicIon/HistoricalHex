@@ -147,6 +147,22 @@ function PlayersTrade({ pub, priv, me, send, busy, bans, need }: { pub: PublicSt
   );
 }
 
+/** Можно ли отменить последний обмен с банком: полученные карты на месте и курс тот же. */
+export function canUndoBank(pub: PublicState, priv: PrivateView): boolean {
+  const t = pub.lastBank;
+  return !!t && pub.phase === 'main' && priv.resources[t.receive] >= t.receiveCount && priv.tradeRatios[t.give] * t.receiveCount === t.giveCount && pub.bank[t.give] >= t.giveCount;
+}
+
+/** «Отменить обмен с банком: 4 дерева → 1 руда». */
+export function UndoBank({ pub, busy, send, className }: { pub: PublicState; busy: boolean; send: Send; className: string }) {
+  const t = pub.lastBank!;
+  return (
+    <button className={className} disabled={busy} onClick={() => void send({ type: 'undoBankTrade' })} aria-label={L('Отменить обмен с банком', 'Банкпен айырбасты болдырмау', 'Undo the bank trade')}>
+      <Icon name="undo" size={18} /> {L('Отменить обмен:', 'Айырбасты болдырмау:', 'Undo trade:')} {t.giveCount} <ResIcon r={t.give} size={20} /> → {t.receiveCount} <ResIcon r={t.receive} size={20} />
+    </button>
+  );
+}
+
 function BankTrade({ pub, priv, send, busy, need }: { pub: PublicState; priv: PrivateView; send: Send; busy: boolean; need?: Partial<ResourceMap> }) {
   const [give, setGive] = useState<Resource | null>(null);
   const [receive, setReceive] = useState<Resource | null>(() => RESOURCES.find((r) => (need?.[r] ?? 0) > 0 && pub.bank[r] > 0) ?? null);
@@ -183,6 +199,7 @@ function BankTrade({ pub, priv, send, busy, need }: { pub: PublicState; priv: Pr
           L('Обменять', 'Айырбастау', 'Trade')
         )}
       </button>
+      {canUndoBank(pub, priv) && <UndoBank pub={pub} busy={busy} send={send} className="btn wide" />}
       <p className="faint small">{L('Курс 4:1. Гавань даёт 3:1 или 2:1, если у неё стоит твоё поселение или город.', 'Бағам 4:1. Айлақта сенің елдімекенің немесе қалаң тұрса, 3:1 немесе 2:1 болады.', 'Rate is 4:1. A harbor gives 3:1 or 2:1 if your settlement or city stands on it.')}</p>
     </div>
   );
