@@ -155,7 +155,7 @@ export function useGameFx(pub: PublicState | undefined, pack: LorePack, me?: Pla
     };
     const timers: ReturnType<typeof setTimeout>[] = [];
     const raid = (kind: 'robber' | 'knight', target?: string, eraOverride?: string) => {
-      if (isTurbo()) return; // «Турбо»: без сцены налёта — сразу к делу
+      if (isTurbo() && me) return; // «Турбо» на телефоне: без сцены налёта — сразу к делу; общий экран (me нет) сцену показывает всегда
       const era = eraOverride ?? packRef.current.id;
       const sprite = kind === 'robber' ? eraIcon(era, 'attack') : era === 'ww2' ? eraIcon(era, 'tank') : eraIcon(era, 'dev-knight');
       const hex = target ? pubRef.current?.board.hexes.find((h) => h.id === target) : undefined;
@@ -294,7 +294,7 @@ export function useGameFx(pub: PublicState | undefined, pack: LorePack, me?: Pla
               if (me === st.victim) haptic('error');
               if (me === st.thief) haptic('success');
               setFx((f) => ({ ...f, steal: { ...st, key: k.current++ } }));
-            }, fxMs(2600)));
+            }, me ? fxMs(2600) : 2600));
             say(
               narrate(p, 'stole', { player: name(e.thief), victim: name(e.victim) }) +
                 (e.resource && (me === e.thief || me === e.victim) ? ` (${RESOURCE_NAME[e.resource as Resource]})` : ''),

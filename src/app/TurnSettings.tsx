@@ -15,7 +15,7 @@ const paceHint = (): Record<Pace, string> => ({
   calm: L('Боты и автоход ждут дольше — все успевают досмотреть и прочитать.', 'Боттар мен авто жүріс ұзағырақ күтеді — бәрі көріп, оқып үлгереді.', 'Bots and auto-moves wait longer, so everyone can watch and read.'),
   normal: L('Обычные паузы между действиями.', 'Әрекеттер арасындағы әдеттегі үзілістер.', 'Normal pauses between actions.'),
   fast: L('Короткие паузы — для тех, кто уже знает игру.', 'Қысқа үзілістер — ойынды білетіндерге.', 'Short pauses, for players who know the game.'),
-  turbo: L('Всё сразу: боты ходят мгновенно, кубики и заставки короткие, без сцен налёта.', 'Бәрі бірден: боттар лезде жүреді, сүйек пен заставкалар қысқа, шабуыл көріністерісіз.', 'Everything at once: bots move instantly, dice and intros are short, no raid scenes.'),
+  turbo: L('Всё сразу: боты ходят мгновенно, кубики и заставки короткие. Сцена налёта — только на общем экране.', 'Бәрі бірден: боттар лезде жүреді, сүйек пен заставкалар қысқа. Шабуыл көрінісі — тек ортақ экранда.', 'Everything at once: bots move instantly, dice and intros are short. Raid scenes play only on the shared screen.'),
 });
 
 const fmt = (s: number) =>
