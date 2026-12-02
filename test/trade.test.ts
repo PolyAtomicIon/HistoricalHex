@@ -147,3 +147,49 @@ describe('встречные предложения', () => {
     expect(counterIdeas(m({ wheat: 1 }), m({ ore: 1 }), m({}))).toEqual([]);
   });
 });
+
+describe('быстрый и свободный обмен', () => {
+  it('auto: первый согласный меняется сразу', () => {
+    let s = mainPhase(newGame(3));
+    setHand(s, 'a', { brick: 1 });
+    setHand(s, 'b', { ore: 1 });
+    setHand(s, 'c', { ore: 1 });
+    s = act(s, 'a', { type: 'offerTrade', give: R({ brick: 1 }), want: R({ ore: 1 }), auto: true });
+    const id = s.trade!.id;
+    s = act(s, 'b', { type: 'respondTrade', tradeId: id, kind: 'accept' });
+    expect(s.players.a.resources).toMatchObject({ brick: 0, ore: 1 });
+    expect(s.players.b.resources).toMatchObject({ brick: 1, ore: 0 });
+    expect(s.trade).toBeUndefined();
+    expect(actFail(s, 'c', { type: 'respondTrade', tradeId: id, kind: 'accept' })).toBe('Это предложение уже неактуально');
+  });
+
+  it('auto: карт уже нет — обмен не проходит, согласие ждёт', () => {
+    let s = mainPhase(newGame(3));
+    setHand(s, 'a', { brick: 1 });
+    setHand(s, 'b', { ore: 1 });
+    s = act(s, 'a', { type: 'offerTrade', give: R({ brick: 1 }), want: R({ ore: 1 }), auto: true });
+    setHand(s, 'a', {});
+    s = act(s, 'b', { type: 'respondTrade', tradeId: s.trade!.id, kind: 'accept' });
+    expect(s.players.b.resources).toMatchObject({ brick: 0, ore: 1 });
+    expect(s.trade!.responses.b.kind).toBe('accept');
+  });
+
+  it('«что угодно»: только по правилу, принять нельзя — только назвать цену', () => {
+    let s = mainPhase(newGame(3));
+    setHand(s, 'a', { sheep: 1 });
+    setHand(s, 'b', { ore: 1 });
+    const offer = { type: 'offerTrade' as const, give: R({ sheep: 1 }), want: R({}), auto: true };
+    actFail(s, 'a', offer);
+    s.settings.freeTrade = true;
+    s = act(s, 'a', offer);
+    const id = s.trade!.id;
+    actFail(s, 'b', { type: 'respondTrade', tradeId: id, kind: 'accept' });
+    actFail(s, 'b', { type: 'respondTrade', tradeId: id, kind: 'counter', give: R({ sheep: 1 }), want: R({}) });
+    // карты на руке для встречного не нужны, но обмен без них не пройдёт
+    s = act(s, 'c', { type: 'respondTrade', tradeId: id, kind: 'counter', give: R({ sheep: 1 }), want: R({ wheat: 1 }) });
+    expect(actFail(s, 'a', { type: 'confirmTrade', tradeId: id, with: 'c' })).toBe('У игрока уже нет нужных карт');
+    s = act(s, 'b', { type: 'respondTrade', tradeId: id, kind: 'counter', give: R({ sheep: 1 }), want: R({ ore: 1 }) });
+    s = act(s, 'a', { type: 'confirmTrade', tradeId: id, with: 'b' });
+    expect(s.players.a.resources).toMatchObject({ sheep: 0, ore: 1 });
+  });
+});

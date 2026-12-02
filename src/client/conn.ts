@@ -431,6 +431,7 @@ const ERR: [string, string, string][] = [
   ['Это предложение не тебе', 'Бұл ұсыныс саған емес', 'This offer is not for you'],
   ['У тебя нет нужных карт', 'Сенде керек карталар жоқ', "You don't have the cards needed"],
   ['У тебя нет карт для такого предложения', 'Сенде мұндай ұсынысқа карталар жоқ', "You don't have the cards for this offer"],
+  ['Предложение открытое — предложи свои условия', 'Ұсыныс ашық — өз шартыңды ұсын', 'This offer is open: suggest your own terms'],
   ['Неверный ответ', 'Жауап дұрыс емес', 'Invalid response'],
   ['Этот игрок не согласился на обмен', 'Бұл ойыншы айырбасқа келіспеді', "This player didn't agree to the trade"],
   ['У тебя уже нет нужных карт', 'Сенде керек карталар енді жоқ', "You no longer have the cards needed"],

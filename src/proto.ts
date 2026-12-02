@@ -32,6 +32,8 @@ export interface RoomSettings {
   multiDev?: boolean;
   /** Домашнее правило: «Победное очко» засчитывается со следующего хода. */
   vpNextTurn?: boolean;
+  /** Свободный обмен: «на что угодно» и встречные без карт на руке. Меняется и посреди партии. */
+  freeTrade?: boolean;
 }
 
 export type Pace = 'calm' | 'normal' | 'fast' | 'turbo';

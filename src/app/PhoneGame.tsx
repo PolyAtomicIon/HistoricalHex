@@ -46,7 +46,8 @@ import { askReviewLatest } from './review/intent';
 import { awardsOf } from './awards';
 import { incomeByNumber } from './income';
 import { ArmyRace, MarketTab, NumbersTab } from './TableInfo';
-import { TRADE_UI_LABEL, TradeCard, TradeCaravan, setTradeUi, useTradeUi } from './TradeOffer';
+import { MyOffersStrip, TRADE_UI_LABEL, TradeSwipe, TradeTable, setTradeUi, useTradeUi } from './TradeOffer';
+import { autoTradeOn, setAutoTrade, useAutoTrade } from './prefs';
 import type { TradeUi } from './TradeOffer';
 import type { LogEntry } from './gameLog';
 import { coachOptions, planAdvice } from '../review/coach';
@@ -252,7 +253,8 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
   const send = async (a: Action, dice?: [number, number]): Promise<boolean> => {
     if (busy) return false;
     setBusy(true);
-    const res = await conn.act(a, dice);
+    // «Менять сразу» — личная настройка, действует и на обмен из плана
+    const res = await conn.act(a.type === 'offerTrade' && autoTradeOn() ? { ...a, auto: true } : a, dice);
     setBusy(false);
     if (!res.ok) {
       sfx.play('error');
@@ -263,8 +265,9 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
   const sendVoid = async (a: Action) => {
     await send(a);
   };
-  // Входящий обмен: вид выбирает игрок (меню), по умолчанию — карточка сделки
+  // Входящий обмен: вид выбирает игрок (меню), по умолчанию — свайпы
   const tradeUi = useTradeUi();
+  const autoTrade = useAutoTrade();
   // DEV: показать входящее предложение без бота — window.__offer({brick:1},{sheep:1})
   const [offerDbg, setOfferDbg] = useState<PublicState['trade'] | null>(null);
   if (import.meta.env.DEV)
@@ -611,7 +614,6 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
           </div>
         )}
 
-        {showOffer && tradeUi === 'caravan' && <TradeCaravan {...offerProps} />}
         {raidCap && (
           <div key={raidCap.key} className="raid-cap" role="status">
             <span className="rc-ic">
@@ -751,7 +753,10 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
         </button>
       )}
 
-      {showOffer && tradeUi === 'card' && <TradeCard {...offerProps} />}
+      {showOffer && (tradeUi === 'swipe' ? <TradeSwipe {...offerProps} left={offersToMe.filter((t) => !t.responses?.[me]).length} /> : <TradeTable {...offerProps} />)}
+      {myTurn && pub.phase === 'main' && !!pub.trades?.length && sheet === null && !build && !selected && !planPick && (
+        <MyOffersStrip pub={pub} priv={priv} me={me} bans={bans} busy={busy} send={sendVoid} open={() => setSheet('trade')} />
+      )}
 
       <section ref={dockRef} className="dock glass strong">
         <Hand hand={priv.resources} />
@@ -789,7 +794,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
       </Sheet>
 
       <Sheet open={sheet === 'incoming' && !!pub.trade && !myTurn && offerForMe} onClose={() => setSheet(null)} title={L('{n} предлагает обмен', '{n} алмасу ұсынады', '{n} offers a trade', { n: pub.players[current]?.name ?? L('Игрок', 'Ойыншы', 'Player') })}>
-        {incomingOffer && <IncomingTrade key={incomingOffer.id} pub={pubIn} priv={priv} me={me} send={sendVoid} busy={busy} />}
+        {incomingOffer && <IncomingTrade key={incomingOffer.id} pub={pubIn} priv={priv} me={me} send={sendVoid} busy={busy} done={() => setSheet(null)} />}
         {pub.trade && (
           <button
             className="btn ghost wide ban-btn"
@@ -1169,12 +1174,20 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
           }
           <div className="label">{L('Вид предложения обмена', 'Алмасу ұсынысының көрінісі', 'Trade offer view')}</div>
           <div className="seg">
-            {(['card', 'caravan'] as TradeUi[]).map((v) => (
+            {(['swipe', 'table'] as TradeUi[]).map((v) => (
               <button key={v} aria-pressed={tradeUi === v} onClick={() => setTradeUi(v)}>
                 {TRADE_UI_LABEL[v]}
               </button>
             ))}
           </div>
+          <button className="item" onClick={() => setAutoTrade(!autoTrade)}>
+            <Icon name="check" />
+            <span className="grow">
+              <span className="t">{L('Менять сразу', 'Бірден айырбастау', 'Trade right away')}</span>
+              <span className="s" style={{ display: 'block' }}>{L('Моё предложение закрывается с первым согласным', 'Менің ұсынысым бірінші келіскенмен жабылады', 'My offer closes with the first player who agrees')}</span>
+            </span>
+            <span className={`switch ${autoTrade ? 'on' : ''}`} aria-hidden />
+          </button>
           <div className="label">{L('Заставки событий (семёрка, рыцарь, бонусы)', 'Оқиға заставкалары (жеті, рыцарь, бонустар)', 'Event intros (seven, knight, bonuses)')}</div>
           <div className="seg">
             {(['auto', 'full', 'mini'] as FxStyle[]).map((v) => (
@@ -1308,7 +1321,7 @@ export function PlayersBar({
             className={`pcell ${turn ? 'turn' : ''} ${turn && deadline ? 'timed' : ''} ${focused === id ? 'focused' : ''} ${!room.online[id] && !p.bot ? 'off' : ''}`}
             style={{ ['--pc' as string]: PLAYER_HEX[p.color], ['--pc-ink' as string]: inkOn(PLAYER_HEX[p.color]) }}
             onClick={() => onFocus?.(id)}
-            aria-label={L('{name}: {n} очков{aw}. Показать постройки', '{name}: {n} ұпай{aw}. Құрылыстарды көрсету', '{name}: {n} points{aw}. Show buildings', { name: p.name, n: p.points, aw: awardsOf(pub, id).map((a) => `, ${a === 'road' ? pack?.bonuses.longestRoad ?? L('самая длинная дорога', 'ең ұзын жол', 'longest road') : pack?.bonuses.largestArmy ?? L('самая большая армия', 'ең үлкен әскер', 'largest army')}`).join('') })}
+            aria-label={L('{name}: {n} очков, карт {c}{aw}. Показать постройки', '{name}: {n} ұпай, {c} карта{aw}. Құрылыстарды көрсету', '{name}: {n} points, {c} cards{aw}. Show buildings', { name: p.name, n: p.points, c: p.resourceCount, aw: awardsOf(pub, id).map((a) => `, ${a === 'road' ? pack?.bonuses.longestRoad ?? L('самая длинная дорога', 'ең ұзын жол', 'longest road') : pack?.bonuses.largestArmy ?? L('самая большая армия', 'ең үлкен әскер', 'largest army')}`).join('') })}
           >
             <span className="pc-ava">
               {turn && deadline && <TimerRing until={deadline} />}
@@ -1316,6 +1329,11 @@ export function PlayersBar({
               {!compact && (
                 <span className="pc-pts" title={L('Очки', 'Ұпай', 'Points')}>
                   {p.points}
+                </span>
+              )}
+              {compact && (
+                <span className={`pc-hc ${p.resourceCount > 7 ? 'over' : ''}`} title={L('Карт на руке', 'Қолдағы карталар', 'Cards in hand')}>
+                  {p.resourceCount}
                 </span>
               )}
               {!compact && p.knightsPlayed > 0 && (
@@ -1700,39 +1718,6 @@ function TurnBanner({ color }: { color: string }) {
   );
 }
 
-/** Чужое предложение обмена: компактная плашка над доком. Тап — подробности и встречное. */
-function IncomingBanner({ pub, priv, me, busy, send, open }: { pub: PublicState; priv: PrivateView; me: PlayerId; busy: boolean; send: (a: Action) => Promise<void>; open: () => void }) {
-  const t = pub.trade!;
-  const from = pub.players[pub.order[pub.current]];
-  const mine = t.responses?.[me];
-  const can = hasResources(priv.resources, t.want);
-  return (
-    <div key={t.id} className="incoming-bar glass strong" style={{ ['--pc' as string]: PLAYER_HEX[from.color] }}>
-      <button className="ib-body" onClick={open}>
-        <span className="ib-ava">{from.name.charAt(0).toUpperCase()}</span>
-        <span className="ib-terms">
-          <small>{L('{n} предлагает', '{n} ұсынады', '{n} offers', { n: from.name })}</small>
-          <span className="counter-line">
-            <ResChips value={t.want} /> → <ResChips value={t.give} />
-          </span>
-        </span>
-      </button>
-      {mine ? (
-        <span className="ib-answer faint">{mine.kind === 'accept' ? L('Ты согласен', 'Келістің', 'You agreed') : mine.kind === 'decline' ? L('Отказ', 'Бас тарттың', 'Declined') : L('Встречное', 'Қарсы ұсыныс', 'Counteroffer')}</span>
-      ) : (
-        <>
-          <button className="btn small-act" disabled={busy} onClick={() => void send({ type: 'respondTrade', tradeId: t.id, kind: 'decline' })}>
-            {L('Нет', 'Жоқ', 'No')}
-          </button>
-          <button className="btn primary small-act" disabled={busy || !can} onClick={() => void send({ type: 'respondTrade', tradeId: t.id, kind: 'accept' })}>
-            {L('Да', 'Иә', 'Yes')}
-          </button>
-        </>
-      )}
-    </div>
-  );
-}
-
 function Hand({ hand }: { hand: ResourceMap }) {
   const prev = useRef(hand);
   const [bump, setBump] = useState<Partial<Record<Resource, number>>>({});
@@ -1900,7 +1885,7 @@ function Actions(props: {
               {priv.devCards.length > 0 && <span className={`cnt dot ${canPlayNow ? 'hot' : ''}`}>{priv.devCards.length}</span>}
             </button>
             <button className="btn" onClick={() => openSheet('trade')}>
-              <Icon name="trade" /> {L('Обмен', 'Алмасу', 'Trade')}{(pub.trades?.length ?? (pub.trade ? 1 : 0)) > 0 ? ` · ${pub.trades?.length ?? 1}` : ''}
+              <Icon name="trade" /> {L('Обмен', 'Алмасу', 'Trade')}
             </button>
             <button className="btn primary" disabled={busy || !armed} onClick={() => void send({ type: 'endTurn' })}>
               {L('Конец хода', 'Жүрісті аяқтау', 'End turn')} <Icon name="next" />

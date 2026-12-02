@@ -1,27 +1,22 @@
-// Жесты карты: один палец — двигать (если приближено), два — щипок, колесо — зум, двойной тап — приблизить/отдалить.
+// Жесты карты: один палец — двигать, два — щипок, колесо — зум, двойной тап — приблизить/отдалить.
 // Трансформация пишется прямо в style (без перерисовки React). Тап после перетаскивания отменяется.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as RPointerEvent } from 'react';
 
-const MIN = 1;
+const MIN = 0.55; // меньше единицы — остров целиком с морем вокруг
 const MAX = 3.2;
 const SLOP = 8;
 // Палец на телефоне дрожит сильнее мыши: до этого сдвига касание ещё считается тапом
 const TOUCH_SLOP = 14;
-// Поворот карты свайпом — только явный быстрый взмах, чтобы случайное касание не крутило поле
-const SWIPE_MIN_DX = 110;
-const SWIPE_MAX_MS = 450;
-const SWIPE_RATIO = 2.2;
 
-export function usePanZoom(enabled: boolean, onSwipe?: (dir: 1 | -1) => void) {
+export function usePanZoom(enabled: boolean) {
   const ref = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const t = useRef({ s: 1, x: 0, y: 0 });
   const pts = useRef(new Map<number, { x: number; y: number }>());
-  const g = useRef<{ moved: boolean; sx: number; sy: number; d0: number; s0: number; x0: number; y0: number; mx: number; my: number; lx?: number; ly?: number; multi?: boolean; t0?: number; touch?: boolean } | null>(null);
-  const swipeRef = useRef(onSwipe);
-  swipeRef.current = onSwipe;
+  const g = useRef<{ moved: boolean; sx: number; sy: number; d0: number; s0: number; x0: number; y0: number; mx: number; my: number; multi?: boolean; touch?: boolean } | null>(null);
+  const trail = useRef<{ x: number; y: number; t: number }[]>([]);
   const suppress = useRef(false);
   const lastTap = useRef(0);
   const anim = useRef(0);
@@ -33,11 +28,9 @@ export function usePanZoom(enabled: boolean, onSwipe?: (dir: 1 | -1) => void) {
     const w = el.clientWidth;
     const h = el.clientHeight;
     s = Math.min(MAX, Math.max(MIN, s));
-    // Немного «воздуха» по краям, чтобы край карты можно было вытащить из-под панелей
-    const slackX = w * 0.18 * (s - 1);
-    const slackY = h * 0.22 * (s - 1);
-    x = Math.min(slackX, Math.max(w - w * s - slackX, x));
-    y = Math.min(slackY, Math.max(h - h * s - slackY, y));
+    // Море вокруг: любой край острова можно вытащить почти к середине экрана (и без зума)
+    x = Math.min(w * 0.42, Math.max(w * 0.58 - w * s, x));
+    y = Math.min(h * 0.42, Math.max(h * 0.58 - h * s, y));
     return { s, x, y };
   };
 
@@ -48,17 +41,17 @@ export function usePanZoom(enabled: boolean, onSwipe?: (dir: 1 | -1) => void) {
     el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${s})`;
     // Во время жеста — слой GPU; после — пусть браузер перерисует SVG чётко
     el.style.willChange = live ? 'transform' : 'auto';
-    setZoomed(s > 1.02);
+    setZoomed(Math.abs(s - 1) > 0.02 || Math.abs(x) > 4 || Math.abs(y) > 4);
   }, []);
 
   const animateTo = useCallback(
-    (s: number, x: number, y: number) => {
+    (s: number, x: number, y: number, ms = 280) => {
       cancelAnimationFrame(anim.current);
       const from = { ...t.current };
       const to = clampT(s, x, y);
       const t0 = performance.now();
       const step = (now: number) => {
-        const k = Math.min(1, (now - t0) / 280);
+        const k = Math.min(1, (now - t0) / ms);
         const e = 1 - Math.pow(1 - k, 3);
         t.current = { s: from.s + (to.s - from.s) * e, x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e };
         apply(k < 1);
@@ -86,7 +79,7 @@ export function usePanZoom(enabled: boolean, onSwipe?: (dir: 1 | -1) => void) {
     pts.current.set(e.pointerId, local(e));
     const p = [...pts.current.values()];
     if (p.length === 1) {
-      g.current = { moved: false, sx: p[0].x, sy: p[0].y, d0: 0, s0: t.current.s, x0: t.current.x, y0: t.current.y, mx: 0, my: 0, t0: performance.now(), touch: e.pointerType !== 'mouse' };
+      g.current = { moved: false, sx: p[0].x, sy: p[0].y, d0: 0, s0: t.current.s, x0: t.current.x, y0: t.current.y, mx: 0, my: 0, touch: e.pointerType !== 'mouse' };
       suppress.current = false;
     } else if (p.length === 2) {
       const mx = (p[0].x + p[1].x) / 2;
@@ -102,6 +95,7 @@ export function usePanZoom(enabled: boolean, onSwipe?: (dir: 1 | -1) => void) {
     const p = [...pts.current.values()];
     const st = g.current;
     if (p.length >= 2) {
+      trail.current = [];
       const mx = (p[0].x + p[1].x) / 2;
       const my = (p[0].y + p[1].y) / 2;
       const d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
@@ -113,15 +107,28 @@ export function usePanZoom(enabled: boolean, onSwipe?: (dir: 1 | -1) => void) {
     }
     const dx = p[0].x - st.sx;
     const dy = p[0].y - st.sy;
-    st.lx = p[0].x;
-    st.ly = p[0].y;
     if (!st.moved && Math.hypot(dx, dy) < (st.touch ? TOUCH_SLOP : SLOP)) return;
     if (!st.moved) {
       st.moved = true;
       suppress.current = true;
+      // карта сдвинулась на порог — продолжаем от пальца без прыжка
+      st.sx = p[0].x;
+      st.sy = p[0].y;
+      trail.current = [];
+      try {
+        ref.current?.setPointerCapture(e.pointerId);
+      } catch {
+        /* палец уже убран */
+      }
+      return;
     }
-    if (t.current.s <= 1.01) return; // без зума двигать нечего
-    t.current = clampT(t.current.s, st.x0 + dx, st.y0 + dy);
+    const nx = st.x0 + dx;
+    const ny = st.y0 + dy;
+    const now = performance.now();
+    trail.current = [...trail.current.filter((q) => now - q.t < 90), { x: nx, y: ny, t: now }];
+    const c = clampT(t.current.s, nx, ny);
+    // за краем карта тянется туго, а не упирается
+    t.current = { s: c.s, x: c.x + (nx - c.x) * 0.25, y: c.y + (ny - c.y) * 0.25 };
     apply(true);
   };
 
@@ -136,17 +143,17 @@ export function usePanZoom(enabled: boolean, onSwipe?: (dir: 1 | -1) => void) {
     }
     if (pts.current.size === 0) {
       const { s, x, y } = t.current;
-      const c = clampT(s, x, y);
-      if (c.s !== s || c.x !== x || c.y !== y) animateTo(c.s, c.x, c.y);
+      // Бросок: карта докатывается по инерции
+      const q = trail.current;
+      const a = q[0];
+      const b = q[q.length - 1];
+      const fresh = g.current?.moved && a && b && b.t > a.t && performance.now() - b.t < 60;
+      const vx = fresh ? (b.x - a.x) / (b.t - a.t) : 0;
+      const vy = fresh ? (b.y - a.y) / (b.t - a.t) : 0;
+      trail.current = [];
+      const c = clampT(s, x + vx * 160, y + vy * 160);
+      if (c.s !== s || c.x !== x || c.y !== y) animateTo(c.s, c.x, c.y, Math.hypot(vx, vy) > 0.15 ? 520 : 280);
       else apply(false);
-      // Свайп влево-вправо без зума — повернуть карту
-      const st = g.current;
-      if (st && st.moved && !st.multi && s <= 1.02 && st.lx !== undefined && st.ly !== undefined) {
-        const dx = st.lx - st.sx;
-        const dy = st.ly - st.sy;
-        const quick = st.t0 === undefined || performance.now() - st.t0 < SWIPE_MAX_MS;
-        if (quick && Math.abs(dx) > SWIPE_MIN_DX && Math.abs(dx) > Math.abs(dy) * SWIPE_RATIO) swipeRef.current?.(dx > 0 ? 1 : -1);
-      }
       // Двойной тап по пустому месту — приблизить/отдалить
       if (g.current && !g.current.moved) {
         const now = Date.now();

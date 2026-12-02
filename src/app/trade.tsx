@@ -14,6 +14,7 @@ import { Icon } from './icons';
 import { Sheet } from './Sheet';
 import { PLAYER_HEX } from '../ui/theme';
 import { L } from '../i18n/l';
+import { setAutoTrade, useAutoTrade } from './prefs';
 
 type Send = (a: Action) => Promise<void>;
 
@@ -56,7 +57,11 @@ function PlayersTrade({ pub, priv, me, send, busy, bans }: { pub: PublicState; p
     return m;
   }, [wanted.join(','), pub.buildings, pub.robberHex]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const valid = sum(give) > 0 && sum(want) > 0 && to.length > 0;
+  const free = !!pub.settings?.freeTrade;
+  const auto = useAutoTrade();
+  const anyGive = free && sum(give) === 0 && sum(want) > 0;
+  const anyWant = free && sum(want) === 0 && sum(give) > 0;
+  const valid = (anyGive || anyWant || (sum(give) > 0 && sum(want) > 0)) && to.length > 0;
   const all = to.length === opponents.length;
   return (
     <div className="stack">
@@ -104,10 +109,28 @@ function PlayersTrade({ pub, priv, me, send, busy, bans }: { pub: PublicState; p
                 )}
               </span>
               <span className="tta-n">{name(id)}</span>
+              <span className="tta-h"><Icon name="hand" size={11} /> {pl.resourceCount}</span>
             </button>
           );
         })}
       </div>
+      {free && (
+        <p className="faint small center">
+          {anyWant
+            ? L('Хочешь «что угодно» — игроки сами назовут цену', '«Кез келгенін» қалайсың — ойыншылар бағаны өзі айтады', 'You want "anything": players will name their price')
+            : anyGive
+              ? L('Отдаёшь «что угодно» — игроки сами скажут, что хотят', '«Кез келгенін» бересің — ойыншылар не қалайтынын айтады', 'You give "anything": players will say what they want')
+              : L('Пустая сторона значит «что угодно»', 'Бос жақ «кез келген» дегенді білдіреді', 'An empty side means "anything"')}
+        </p>
+      )}
+      <button className="item" onClick={() => setAutoTrade(!auto)} aria-pressed={auto}>
+        <Icon name="check" />
+        <span className="grow">
+          <span className="t">{L('Менять сразу', 'Бірден айырбастау', 'Trade right away')}</span>
+          <span className="s" style={{ display: 'block' }}>{L('Обмен пройдёт с первым, кто согласится, без подтверждения', 'Бірінші келіскен ойыншымен растаусыз айырбасталады', 'Trades with the first player who agrees, no confirming')}</span>
+        </span>
+        <span className={`switch ${auto ? 'on' : ''}`} aria-hidden />
+      </button>
       <button
         className="btn primary big wide"
         disabled={!valid || busy}
@@ -166,17 +189,17 @@ function BankTrade({ pub, priv, send, busy }: { pub: PublicState; priv: PrivateV
 }
 
 /** Предложение от активного игрока — для остальных. */
-export function IncomingTrade({ pub, priv, me, send, busy }: { pub: PublicState; priv: PrivateView; me: string; send: Send; busy: boolean }) {
+export function IncomingTrade({ pub, priv, me, send, busy, done }: { pub: PublicState; priv: PrivateView; me: string; send: Send; busy: boolean; done?: () => void }) {
   const trade = pub.trade!;
   const from = namesFrom(pub)(pub.order[pub.current]);
   const mine = trade.responses?.[me];
-  const [counter, setCounter] = useState(false);
+  const [counter, setCounter] = useState(!mine);
   // С точки зрения отвечающего: «отдаю» = то, что хочет активный; «получаю» = то, что он отдаёт
   // Нечем ответить — встречное сразу заполнено готовым вариантом (можно поправить)
   const idea = counterIdeas(trade.want, trade.give, priv.resources)[0];
   const [myGive, setMyGive] = useState<ResourceMap>(() => ({ ...emptyResources(), ...(idea?.give ?? clampTo({ ...trade.want }, priv.resources)) }));
   const [myGet, setMyGet] = useState<ResourceMap>(() => ({ ...emptyResources(), ...(idea?.get ?? trade.give) }));
-  const canAccept = hasResources(priv.resources, trade.want);
+  const canAccept = sum(trade.want) > 0 && sum(trade.give) > 0 && hasResources(priv.resources, trade.want);
   const hint = incomingTradeHint(trade.want, trade.give, priv.resources);
 
   if (counter) {
@@ -189,6 +212,7 @@ export function IncomingTrade({ pub, priv, me, send, busy }: { pub: PublicState;
           want={myGet}
           hand={priv.resources}
           wantLabel={L('Получаю', 'Аламын', 'Receive')}
+          free={!!pub.settings?.freeTrade}
           onChange={(g, w) => {
             setMyGive(g);
             setMyGet(w);
@@ -204,6 +228,7 @@ export function IncomingTrade({ pub, priv, me, send, busy }: { pub: PublicState;
             onClick={async () => {
               await send({ type: 'respondTrade', tradeId: trade.id, kind: 'counter', give: myGet, want: myGive });
               setCounter(false);
+              done?.();
             }}
           >
             {L('Предложить {name}', '{name} адамына ұсыну', 'Offer to {name}', { name: from })}
@@ -219,12 +244,12 @@ export function IncomingTrade({ pub, priv, me, send, busy }: { pub: PublicState;
       <div className="terms-card">
         <div className="tc-side">
           <span className="tc-l">{L('Ты отдаёшь', 'Сен бересің', 'You give')}</span>
-          <ResChips value={trade.want} />
+          <ResChips value={trade.want} empty={L('что угодно', 'кез келген', 'anything')} />
         </div>
         <Icon name="trade" size={20} className="tc-arrow" />
         <div className="tc-side">
           <span className="tc-l">{L('Ты получаешь', 'Сен аласың', 'You get')}</span>
-          <ResChips value={trade.give} />
+          <ResChips value={trade.give} empty={L('что угодно', 'кез келген', 'anything')} />
         </div>
       </div>
       <div className={`hint-card ${hint.canAccept ? 'good' : ''}`}>
@@ -232,13 +257,13 @@ export function IncomingTrade({ pub, priv, me, send, busy }: { pub: PublicState;
       </div>
       {mine && <p className="faint small center">{L('Твой ответ: {a}', 'Сенің жауабың: {a}', 'Your answer: {a}', { a: mine.kind === 'accept' ? L('согласен', 'келісемін', 'agree') : mine.kind === 'decline' ? L('отказ', 'бас тарту', 'decline') : L('встречное', 'қарсы ұсыныс', 'counteroffer') })}</p>}
       <div className="row">
-        <button className="btn grow" disabled={busy} onClick={() => send({ type: 'respondTrade', tradeId: trade.id, kind: 'decline' })}>
+        <button className="btn grow" disabled={busy} onClick={() => void send({ type: 'respondTrade', tradeId: trade.id, kind: 'decline' }).then(done)}>
           {L('Отказ', 'Бас тарту', 'Decline')}
         </button>
         <button className="btn grow" onClick={() => setCounter(true)}>
           {L('Встречное', 'Қарсы ұсыныс', 'Counter')}
         </button>
-        <button className="btn primary grow" disabled={!canAccept || busy} onClick={() => send({ type: 'respondTrade', tradeId: trade.id, kind: 'accept' })}>
+        <button className="btn primary grow" disabled={!canAccept || busy} onClick={() => void send({ type: 'respondTrade', tradeId: trade.id, kind: 'accept' }).then(done)}>
           {L('Согласен', 'Келісемін', 'Agree')}
         </button>
       </div>
@@ -303,9 +328,9 @@ function MyOffers({ pub, priv, me, send, busy, bans, mine }: { pub: PublicState;
           {[...mine].reverse().map((trade) => (
             <div key={trade.id} className="offer-card">
               <div className="offer-head">
-                <ResChips value={trade.give} />
+                <ResChips value={trade.give} empty={L('что угодно', 'кез келген', 'anything')} />
                 <Icon name="trade" size={16} className="tc-arrow" />
-                <ResChips value={trade.want} />
+                <ResChips value={trade.want} empty={L('что угодно', 'кез келген', 'anything')} />
                 <button className="offer-x" disabled={busy} onClick={() => send({ type: 'cancelTrade', tradeId: trade.id })} aria-label={L('Отменить предложение', 'Ұсынысты болдырмау', 'Cancel offer')}>
                   <Icon name="close" size={16} />
                 </button>

@@ -229,6 +229,8 @@ export function incomingTradeHint(
   hand: ResourceMap,
 ): { canAccept: boolean; text: string } {
   const miss = missingOf(hand, want);
+  if (RESOURCES.every((r) => !want[r]) || RESOURCES.every((r) => !give[r]))
+    return { canAccept: false, text: L('Открытое предложение — назови свою цену', 'Ашық ұсыныс — өз бағаңды айт', 'Open offer: name your price') };
   const missing = RESOURCES.filter((r) => (miss[r] ?? 0) > 0);
   if (missing.length === 0) {
     const gain = RESOURCES.filter((r) => (give[r] ?? 0) > 0)
@@ -317,7 +319,8 @@ export function doneSteps(plan: PlanStep[], pub: Pick<PublicState, 'roads' | 'bu
 export function tradeVerdict(want: ResourceMap, give: ResourceMap, hand: ResourceMap) {
   const out = RESOURCES.reduce((a, r) => a + (want[r] ?? 0), 0);
   const inn = RESOURCES.reduce((a, r) => a + (give[r] ?? 0), 0);
-  const canAccept = hasResources(hand, want);
+  const open = !out || !inn;
+  const canAccept = !open && hasResources(hand, want);
   const after = emptyResources();
   for (const r of RESOURCES) after[r] = hand[r] - (want[r] ?? 0) + (give[r] ?? 0);
   // названия — на текущем языке (их показывают в подсказке и сверяют тесты)
@@ -334,7 +337,7 @@ export function tradeVerdict(want: ResourceMap, give: ResourceMap, hand: Resourc
   if (loses.length) fair -= 0.35;
   fair = Math.max(-1, Math.min(1, fair));
   const ratio = `${out}:${inn}`;
-  const text = !canAccept
+  const text = open ? L('Открытое предложение — назови свою цену', 'Ашық ұсыныс — өз бағаңды айт', 'Open offer: name your price') : !canAccept
     ? L(
         'Нечем ответить — не хватает: {x}',
         'Жауап беруге ештеңе жоқ — жетпейді: {x}',
@@ -370,7 +373,7 @@ const total = (m: Partial<ResourceMap>) => RESOURCES.reduce((a, r) => a + (m[r] 
  *  2) «вместо …»: недостающее заменяю тем, чего у меня больше всего.
  */
 export function counterIdeas(want: ResourceMap, give: ResourceMap, hand: ResourceMap): CounterIdea[] {
-  if (hasResources(hand, want)) return [];
+  if (!total(want) || !total(give) || hasResources(hand, want)) return [];
   const out: CounterIdea[] = [];
   const key = (c: CounterIdea) => RESOURCES.map((r) => `${c.give[r] ?? 0}${c.get[r] ?? 0}`).join('');
   const push = (c: CounterIdea) => {

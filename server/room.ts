@@ -339,6 +339,14 @@ export class Room {
     if (patch.pace && patch.pace in PACE_K) next.pace = patch.pace;
     if (this.status !== 'lobby') {
       this.settings = { ...this.settings, turnSeconds: next.turnSeconds, autoRoll: next.autoRoll, pace: next.pace };
+      if (patch.freeTrade !== undefined && this.state && this.state.phase !== 'finished') {
+        this.settings.freeTrade = !!patch.freeTrade;
+        // открытые предложения «на что угодно» без правила теряют смысл — снимаем вместе с ним
+        const st = this.state;
+        const full = (m: object) => Object.values(m).some((n) => n > 0);
+        const trades = (st.trades ?? []).filter((t) => patch.freeTrade || (full(t.give) && full(t.want)));
+        this.state = { ...st, settings: { ...st.settings, freeTrade: !!patch.freeTrade }, trades, trade: trades[trades.length - 1] };
+      }
       // новый таймер считается с этого момента
       const now = Date.now();
       for (const k of this.waitingSince.keys()) this.waitingSince.set(k, now);
@@ -351,6 +359,7 @@ export class Room {
     }
     if (patch.offlineBot !== undefined) next.offlineBot = !!patch.offlineBot;
     if (patch.multiDev !== undefined) next.multiDev = !!patch.multiDev;
+    if (patch.freeTrade !== undefined) next.freeTrade = !!patch.freeTrade;
     if (patch.vpNextTurn !== undefined) next.vpNextTurn = !!patch.vpNextTurn;
     if (patch.dice && ['randomOrg', 'balanced', 'random', 'physical'].includes(patch.dice)) next.dice = patch.dice;
     if (typeof patch.lore === 'string' && /^[a-z0-9-]{1,32}$/.test(patch.lore)) next.lore = patch.lore;
@@ -399,7 +408,7 @@ export class Room {
     const state = createGame(
       seats.map((s) => ({ id: s.id, name: s.name, color: s.color!, ...(s.bot ? { bot: s.bot } : {}) })),
       cryptoRng,
-      { vpToWin: this.settings.vpToWin, balancedDice: this.settings.dice === 'balanced', multiDev: !!this.settings.multiDev, vpNextTurn: !!this.settings.vpNextTurn },
+      { vpToWin: this.settings.vpToWin, balancedDice: this.settings.dice === 'balanced', multiDev: !!this.settings.multiDev, vpNextTurn: !!this.settings.vpNextTurn, freeTrade: !!this.settings.freeTrade },
     );
     this.status = 'playing';
     this.plans.clear();

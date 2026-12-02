@@ -74,6 +74,18 @@ export function TurnSettings({ settings, editable }: { settings: RoomSettings; e
         </span>
         <span className={`switch ${settings.autoRoll ? 'on' : ''}`} aria-hidden />
       </button>
+      <button className="item" disabled={!editable} onClick={() => set({ freeTrade: !settings.freeTrade })}>
+        <Icon name="trade" />
+        <span className="grow">
+          <span className="t">{L('Свободный обмен', 'Еркін айырбас', 'Free trading')}</span>
+          <span className="s" style={{ display: 'block' }}>
+            {settings.freeTrade
+              ? L('Можно предложить «на что угодно», торговаться без карт на руке и присоединиться к чужому встречному', '«Кез келгенге» ұсынуға, қолда картасыз саудаласуға және басқаның қарсы ұсынысына қосылуға болады', 'Offer "for anything", bargain without holding the cards, and join another player\'s counteroffer')
+              : L('Обычный обмен: в предложении всегда указаны обе стороны', 'Әдеттегі айырбас: ұсыныста екі жақ та көрсетіледі', 'Standard trading: every offer names both sides')}
+          </span>
+        </span>
+        <span className={`switch ${settings.freeTrade ? 'on' : ''}`} aria-hidden />
+      </button>
     </div>
   );
 }

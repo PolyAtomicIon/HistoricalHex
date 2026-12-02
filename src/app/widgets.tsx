@@ -89,6 +89,7 @@ export function TradeGrid({
   hand,
   giveLabel = L('Отдаю', 'Беремін', 'Give'),
   wantLabel = L('Хочу', 'Қалаймын', 'Want'),
+  free,
 }: {
   give: ResourceMap;
   want: ResourceMap;
@@ -96,6 +97,8 @@ export function TradeGrid({
   hand: ResourceMap;
   giveLabel?: string;
   wantLabel?: string;
+  /** Можно указать больше, чем есть на руке. */
+  free?: boolean;
 }) {
   return (
     <div className="trade-grid">
@@ -113,7 +116,7 @@ export function TradeGrid({
               <small className={hand[r] ? '' : 'none'}>{L('есть {n}', '{n} бар', 'have {n}', { n: hand[r] })}</small>
             </div>
           </div>
-          <Step tone="give" n={give[r]} max={hand[r]} onChange={(n) => onChange({ ...give, [r]: n }, n > 0 ? { ...want, [r]: 0 } : want)} />
+          <Step tone="give" n={give[r]} max={free ? 19 : hand[r]} onChange={(n) => onChange({ ...give, [r]: n }, n > 0 ? { ...want, [r]: 0 } : want)} />
           <Step tone="want" n={want[r]} max={19} onChange={(n) => onChange(n > 0 ? { ...give, [r]: 0 } : give, { ...want, [r]: n })} />
         </div>
       ))}

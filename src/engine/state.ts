@@ -63,6 +63,8 @@ export interface TradeOffer {
   responses: Record<PlayerId, TradeResponse>;
   /** Кому адресовано (нет — всем). Остальные не видят и не отвечают. */
   to?: PlayerId[];
+  /** Первое согласие сразу завершает обмен. */
+  auto?: boolean;
 }
 
 export interface SetupState {
@@ -80,6 +82,8 @@ export interface GameSettings {
   multiDev?: boolean;
   /** Домашнее правило: карта «Победное очко» засчитывается только со следующего хода после покупки. */
   vpNextTurn?: boolean;
+  /** Свободный обмен: предложения «на что угодно» и встречные без карт на руке. */
+  freeTrade?: boolean;
 }
 
 export interface GameState {
@@ -137,6 +141,7 @@ export interface CreateGameOptions {
   balancedDice?: boolean;
   multiDev?: boolean;
   vpNextTurn?: boolean;
+  freeTrade?: boolean;
 }
 
 export function createGame(newPlayers: readonly NewPlayer[], rng: Rng, options: CreateGameOptions = {}): GameState {
@@ -183,6 +188,7 @@ export function createGame(newPlayers: readonly NewPlayer[], rng: Rng, options: 
       ...(options.balancedDice ? { balancedDice: true } : {}),
       ...(options.multiDev ? { multiDev: true } : {}),
       ...(options.vpNextTurn ? { vpNextTurn: true } : {}),
+      ...(options.freeTrade ? { freeTrade: true } : {}),
     },
     board,
     robberHex,

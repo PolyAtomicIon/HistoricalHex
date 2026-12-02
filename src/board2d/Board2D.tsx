@@ -88,12 +88,10 @@ export function Board2D(props: Board2DProps) {
   const topo = topologyFor(view.board.layout);
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const id = (s: string) => `b2-${uid}-${s}`;
-  // Поворот карты свайпом влево-вправо (шаг 60° — сетка гексов совпадает сама с собой)
+  // Поворот карты кнопкой (шаг 60° — сетка гексов совпадает сама с собой)
   const [rot, setRot] = useState(0);
   const look = useBoardLook();
-  // Пока выбираешь место для постройки (есть подсветка), свайп поле не крутит — промах пальцем не сбивает вид
-  const picking = !!(highlight && ((highlight.vertices?.length ?? 0) + (highlight.edges?.length ?? 0) + (highlight.hexes?.length ?? 0) > 0));
-  const pz = usePanZoom(!props.static, picking ? undefined : (d) => setRot((r) => r + d * 60));
+  const pz = usePanZoom(!props.static);
   const tiles = useImages(TERRAINS.map((t) => eraIcon(era, `tile-${t}`)));
   const unit = useImages([eraIcon(era, 'camp'), eraIcon(era, 'robber-unit')]);
   const shipSrc = `${import.meta.env.BASE_URL}eras/ship.webp`;
@@ -635,6 +633,13 @@ export function Board2D(props: Board2DProps) {
           </RotCtx.Provider>
         </svg>
       </div>
+      {!props.static && (
+        <button className="b2d-reset b2d-turn glass" onClick={(e) => { e.stopPropagation(); setRot((r) => r + 60); }} aria-label={L('Повернуть карту', 'Картаны бұру', 'Rotate the map')}>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7" />
+          </svg>
+        </button>
+      )}
       {!props.static && pz.zoomed && (
         <button className="b2d-reset glass" onClick={pz.reset} aria-label={L('Показать всю карту', 'Бүкіл картаны көрсету', 'Show the whole map')}>
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

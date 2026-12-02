@@ -18,7 +18,7 @@ export type Action =
   | { type: 'bankTrade'; give: Resource; receive: Resource; times?: number }
   /** give / want — с точки зрения активного игрока. */
   /** to — кому предложение (по умолчанию всем). */
-  | { type: 'offerTrade'; give: ResourceMap; want: ResourceMap; to?: PlayerId[] }
+  | { type: 'offerTrade'; give: ResourceMap; want: ResourceMap; to?: PlayerId[]; /** Обменяться с первым согласным сразу, без подтверждения. */ auto?: boolean }
   /** Для counter: give / want тоже с точки зрения активного игрока (что он отдаёт / получает). */
   | { type: 'respondTrade'; tradeId: number; kind: 'accept' | 'decline' }
   | { type: 'respondTrade'; tradeId: number; kind: 'counter'; give: ResourceMap; want: ResourceMap }

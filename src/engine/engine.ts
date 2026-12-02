@@ -341,7 +341,7 @@ const HANDLERS: Handlers = {
     requireTurn(c);
     requirePhase(c, 'main');
     const { s, actor } = c;
-    const { give, want } = validateTradeTerms(a.give, a.want);
+    const { give, want } = validateTradeTerms(a.give, a.want, !!s.settings.freeTrade);
     if (!hasResources(s.players[actor].resources, give)) fail('У тебя нет этих карт');
     const others = s.order.filter((p) => p !== actor);
     let to: PlayerId[] | undefined;
@@ -352,7 +352,7 @@ const HANDLERS: Handlers = {
       if (to.length === others.length) to = undefined; // всем — то же, что без адреса
     }
     s.tradeSeq += 1;
-    const offer = { id: s.tradeSeq, give, want, responses: {}, ...(to ? { to } : {}) };
+    const offer = { id: s.tradeSeq, give, want, responses: {}, ...(to ? { to } : {}), ...(a.auto ? { auto: true } : {}) };
     // Новое предложение — в стопку; старые остаются открытыми (не больше пяти)
     s.trades = [...(s.trades ?? []), offer].slice(-MAX_OPEN_TRADES);
     syncTrade(s);
@@ -369,13 +369,14 @@ const HANDLERS: Handlers = {
     const mine = s.players[actor].resources;
     let response: TradeResponse;
     if (a.kind === 'accept') {
+      if (!totalResources(trade.give) || !totalResources(trade.want)) fail('Предложение открытое — предложи свои условия');
       if (!hasResources(mine, trade.want)) fail('У тебя нет нужных карт');
       response = { kind: 'accept' };
     } else if (a.kind === 'decline') {
       response = { kind: 'decline' };
     } else if (a.kind === 'counter') {
       const { give, want } = validateTradeTerms(a.give, a.want);
-      if (!hasResources(mine, want)) fail('У тебя нет карт для такого предложения');
+      if (!s.settings.freeTrade && !hasResources(mine, want)) fail('У тебя нет карт для такого предложения');
       response = { kind: 'counter', give, want };
     } else {
       fail('Неверный ответ');
@@ -383,6 +384,7 @@ const HANDLERS: Handlers = {
     trade.responses[actor] = response;
     syncTrade(s);
     c.events.push({ type: 'tradeResponded', player: actor, tradeId: trade.id, kind: response.kind });
+    if (response.kind === 'accept' && trade.auto && hasResources(s.players[currentPlayerId(s)].resources, trade.give)) finishTrade(c, trade, actor, trade);
   },
 
   confirmTrade(c, a) {
@@ -398,13 +400,7 @@ const HANDLERS: Handlers = {
     const partner = s.players[a.with];
     if (!hasResources(me.resources, terms.give)) fail('У тебя уже нет нужных карт');
     if (!hasResources(partner.resources, terms.want)) fail('У игрока уже нет нужных карт');
-    addResources(me.resources, terms.give, -1);
-    addResources(partner.resources, terms.give, 1);
-    addResources(partner.resources, terms.want, -1);
-    addResources(me.resources, terms.want, 1);
-    c.events.push({ type: 'tradeCompleted', from: actor, to: a.with, give: terms.give, want: terms.want });
-    s.trades = (s.trades ?? []).filter((t) => t.id !== trade.id);
-    syncTrade(s);
+    finishTrade(c, trade, a.with, terms);
   },
 
   handToBot(c, a) {
@@ -548,10 +544,26 @@ function randomCard(hand: ResourceMap, rng: Rng): Resource {
   return pick(rng, cards);
 }
 
-function validateTradeTerms(giveRaw: unknown, wantRaw: unknown): { give: ResourceMap; want: ResourceMap } {
+/** Карты переходят из рук в руки, предложение закрывается. Карты у обоих уже проверены. */
+function finishTrade(c: Ctx, trade: TradeOffer, partnerId: PlayerId, terms: { give: ResourceMap; want: ResourceMap }): void {
+  const { s } = c;
+  const from = currentPlayerId(s);
+  const me = s.players[from];
+  const partner = s.players[partnerId];
+  addResources(me.resources, terms.give, -1);
+  addResources(partner.resources, terms.give, 1);
+  addResources(partner.resources, terms.want, -1);
+  addResources(me.resources, terms.want, 1);
+  c.events.push({ type: 'tradeCompleted', from, to: partnerId, give: terms.give, want: terms.want });
+  s.trades = (s.trades ?? []).filter((t) => t.id !== trade.id);
+  syncTrade(s);
+}
+
+/** open — одна сторона может быть пустой: «что угодно». */
+function validateTradeTerms(giveRaw: unknown, wantRaw: unknown, open = false): { give: ResourceMap; want: ResourceMap } {
   const give = requireResourceMap(giveRaw);
   const want = requireResourceMap(wantRaw);
-  if (totalResources(give) === 0 || totalResources(want) === 0) fail('Нужно и отдать, и получить хотя бы по одной карте');
+  if (open ? totalResources(give) + totalResources(want) === 0 : totalResources(give) === 0 || totalResources(want) === 0) fail('Нужно и отдать, и получить хотя бы по одной карте');
   if (RESOURCES.some((r) => give[r] > 0 && want[r] > 0)) fail('Один и тот же ресурс не может быть с обеих сторон');
   return { give, want };
 }

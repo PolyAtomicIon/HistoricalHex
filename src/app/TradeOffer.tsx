@@ -1,31 +1,28 @@
 // Входящее предложение обмена — два вида на выбор игрока (меню → «Вид предложения обмена»):
-//   card    — «Сделка» (по умолчанию): стеклянная карточка над доком, две плитки «Отдаёшь ⇄ Получаешь»,
-//             вердикт одной строкой, «Отказать» / «Принять»; после согласия плитки меняются местами;
-//   caravan — «Караван у берега»: компактная полоса сверху, карта остаётся видна, ✕ / ✓.
-// Прежний вид «Весы» убран: сохранённый выбор 'scales' показывает «Сделку».
+//   swipe — карточка над доком: влево — мимо, вправо — согласен, вверх или тап — своё предложение;
+//   table — список: видно ответ каждого игрока и чужие встречные.
+// Ответил — карточка исчезает и больше не мешает.
 
-import type { ReactNode } from 'react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { PointerEvent as RPointerEvent } from 'react';
 import type { Action, PlayerId, PrivateView, PublicState, Resource, ResourceMap } from '../engine';
-import { RESOURCES } from '../engine';
+import { RESOURCES, hasResources } from '../engine';
 import type { LorePack } from '../lore';
+import { haptic } from '../fx';
 import { PLAYER_HEX } from '../ui/theme';
 import { Icon } from './icons';
 import { ResIcon } from './ResIcon';
-import { counterIdeas, tradeVerdict } from './planner';
-import type { CounterIdea } from './planner';
-import { Sheet } from './Sheet';
-import { RESOURCE_NAME } from '../i18n/ru';
+import { tradeVerdict } from './planner';
 import { L } from '../i18n/l';
 
-export type TradeUi = 'card' | 'caravan';
+export type TradeUi = 'swipe' | 'table';
 // Геттеры — подпись берётся на текущем языке в момент обращения
 export const TRADE_UI_LABEL: Record<TradeUi, string> = {
-  get card() {
-    return L('Сделка', 'Мәміле', 'Deal');
+  get swipe() {
+    return L('Свайпы', 'Свайп', 'Swipes');
   },
-  get caravan() {
-    return L('Караван', 'Керуен', 'Caravan');
+  get table() {
+    return L('Список', 'Тізім', 'List');
   },
 };
 
@@ -34,9 +31,9 @@ const subs = new Set<() => void>();
 const read = (): TradeUi => {
   try {
     const v = localStorage.getItem(KEY);
-    return v === 'caravan' ? v : 'card';
+    return v === 'table' ? v : 'swipe';
   } catch {
-    return 'card';
+    return 'swipe';
   }
 };
 export function setTradeUi(v: TradeUi) {
@@ -70,17 +67,6 @@ interface Props {
 
 const list = (m: ResourceMap) => RESOURCES.filter((r) => (m[r] ?? 0) > 0) as Resource[];
 
-function useOffer({ pub, priv, me }: Pick<Props, 'pub' | 'priv' | 'me'>) {
-  const t = pub.trade!;
-  const fromId = pub.order[pub.current];
-  const from = pub.players[fromId];
-  // с моей стороны: отдаю то, что он хочет (want), получаю то, что он даёт (give)
-  const v = tradeVerdict(t.want, t.give, priv.resources);
-  const answered = t.responses?.[me];
-  const ideas = answered ? [] : counterIdeas(t.want, t.give, priv.resources);
-  return { t, from, v, answered, ideas };
-}
-
 /** Высота карточки сделки → --deal-h: плашки над доком поднимаются над ней, а не ложатся сверху. */
 function useDealHeight(dep: unknown) {
   const ref = useRef<HTMLElement>(null);
@@ -100,216 +86,283 @@ function useDealHeight(dep: unknown) {
   return ref;
 }
 
-/** Встречное в одно касание: одно — сразу кнопкой, несколько — шторка со списком. */
-function CounterButton({ p, ideas, className, children }: { p: Props; ideas: CounterIdea[]; className?: string; children?: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const t = p.pub.trade!;
-  const from = p.pub.players[p.pub.order[p.pub.current]];
-  const send = (c: CounterIdea) => {
-    setOpen(false);
-    void p.send({ type: 'respondTrade', tradeId: t.id, kind: 'counter', give: c.get, want: c.give });
-  };
-  // Лучшее встречное — одним касанием; остальные варианты и «своё» — в шторке (кнопка «ещё»)
-  return (
-    <>
-      <button className={className ?? 'btn deal-yes'} disabled={p.busy} onClick={() => send(ideas[0])} aria-label={L('Предложить: {label}', 'Ұсыну: {label}', 'Offer: {label}', { label: ideas[0].label })}>
-        {children ?? (
-          <span className="dm-counter">
-            <small>{L('Предложить', 'Ұсыну', 'Offer')}</small>
-            <MiniRes res={ideas[0].give} />
-            <Icon name="next" size={12} />
-            <MiniRes res={ideas[0].get} get />
-          </span>
-        )}
-      </button>
-      {!children && (
-        <button className="btn dm-more" onClick={() => setOpen(true)} aria-label={L('Другие варианты', 'Басқа нұсқалар', 'Other options')}>
-          <Icon name="menu" size={18} />
-        </button>
-      )}
-      <Sheet open={open} onClose={() => setOpen(false)} title={L('Встречное предложение', 'Қарсы ұсыныс', 'Counteroffer')} description={L('{name} просит то, чего у тебя нет. Предложи иначе:', '{name} сенде жоқ нәрсені сұрайды. Басқаша ұсын:', "{name} asks for something you don't have. Offer something else:", { name: from.name })}>
-        <div className="list counter-list">
-          {ideas.map((c, i) => (
-            <button key={i} className="item" disabled={p.busy} onClick={() => send(c)}>
-              <span className="grow">
-                <span className="t">{c.label}</span>
-                <span className="counter-terms">
-                  <span className="faint">{L('отдаёшь', 'бересің', 'you give')}</span> <MiniRes res={c.give} />
-                  <Icon name="next" size={14} />
-                  <span className="faint">{L('получаешь', 'аласың', 'you get')}</span> <MiniRes res={c.get} get />
-                </span>
-              </span>
-            </button>
-          ))}
-          <button
-            className="item"
-            onClick={() => {
-              setOpen(false);
-              p.counter();
-            }}
-          >
-            <Icon name="feather" />
-            <span className="grow t">{L('Своё — собрать вручную', 'Өзімше — қолмен құрастыру', 'Custom: build it by hand')}</span>
-            <Icon name="next" size={16} />
-          </button>
-        </div>
-      </Sheet>
-    </>
-  );
+
+const total = (m: ResourceMap) => RESOURCES.reduce((n, r) => n + (m[r] ?? 0), 0);
+
+function useOffer({ pub, priv, me }: Pick<Props, 'pub' | 'priv' | 'me'>) {
+  const t = pub.trade!;
+  const from = pub.players[pub.order[pub.current]];
+  // с моей стороны: отдаю то, что он хочет (want), получаю то, что он даёт (give)
+  return { t, from, v: tradeVerdict(t.want, t.give, priv.resources), answered: t.responses?.[me] };
 }
 
-const answerText = (k: string) =>
-  k === 'accept'
-    ? L('Ты согласился — ждём решения', 'Сен келістің — шешімді күтеміз', 'You agreed — waiting for the decision')
-    : k === 'decline'
-      ? L('Ты отказал', 'Сен бас тарттың', 'You declined')
-      : L('Ты предложил встречное', 'Сен қарсы ұсыныс жасадың', 'You made a counteroffer');
+const inkOn = (color: string) => (color === 'white' || color === 'yellow' ? '#11161d' : '#fff');
 
-/** A · Сделка — стеклянная карточка над доком */
-export function TradeCard(p: Props) {
-  const { t, from, v, answered, ideas } = useOffer(p);
-  const tone = v.canAccept ? (v.fair >= 0 ? 'good' : 'warn') : 'bad';
-  const agreed = answered?.kind === 'accept';
-  const ref = useDealHeight(t.id);
-  // Мини-плашка: кто, что отдаёшь → что получаешь, три кнопки. Не закрывает карту.
-  // Нечем ответить — вместо «Да» сразу готовое встречное (одно — кнопкой, несколько — шторкой).
+function Ava({ p, size = 32, children }: { p: { name: string; color: string }; size?: number; children?: React.ReactNode }) {
   return (
-    <section ref={ref} key={t.id} className={`deal deal-mini glass strong ${agreed ? 'agreed' : ''}`} aria-label={L('Предложение от {name}', '{name} ұсынысы', 'Offer from {name}', { name: from.name })}>
-      <div className="dm-row">
-        <span className="deal-ava" style={{ background: PLAYER_HEX[from.color] }}>
-          {from.name.charAt(0).toUpperCase()}
-        </span>
-        <span className="dm-who">
-          <b className="dm-name">{from.name}</b>
-          <small>{L('предлагает обмен', 'айырбас ұсынады', 'offers a trade')}</small>
-        </span>
-      </div>
-      <div className="dm-swap">
-        <MiniRes res={t.want} label={L('Ты отдаёшь', 'Сен бересің', 'You give')} />
-        <Icon name="trade" size={18} className="dm-arrow" />
-        <MiniRes res={t.give} get label={L('Ты получаешь', 'Сен аласың', 'You get')} />
-      </div>
-      {!answered && from.bot && <span key={`tm${t.id}`} className="dm-timer" aria-hidden />}
-      {(answered || !v.canAccept) && (
-        <p className={`dm-note ${answered ? '' : tone}`}>{answered ? answerText(answered.kind) : v.text}</p>
-      )}
-      {!answered && (
-        <div className="dm-btns">
-          <button className="btn" disabled={p.busy} onClick={() => void p.send({ type: 'respondTrade', tradeId: t.id, kind: 'decline' })}>
-            {L('Нет', 'Жоқ', 'No')}
-          </button>
-          {v.canAccept || !ideas.length ? (
-            <>
-              <button className="btn" onClick={p.counter}>
-                {L('Своё', 'Өзімше', 'Custom')}
-              </button>
-              <button className="btn deal-yes" disabled={p.busy || !v.canAccept} onClick={() => void p.send({ type: 'respondTrade', tradeId: t.id, kind: 'accept' })}>
-                {L('Обменять', 'Айырбастау', 'Trade')}
-              </button>
-            </>
-          ) : (
-            <CounterButton p={p} ideas={ideas} className="btn deal-yes dm-cnt" />
-          )}
-        </div>
-      )}
-    </section>
-  );
-}
-
-/** Одна сторона сделки. С подписью — колонка «Ты отдаёшь/получаешь» с названиями; без неё — компактно, значки ×n. */
-function MiniRes({ res, get, label }: { res: ResourceMap; get?: boolean; label?: string }) {
-  if (!label)
-    return (
-      <span className={`dm-res dm-compact ${get ? 'get' : 'give'}`}>
-        {list(res).map((r) => (
-          <span key={r} className="dm-r">
-            <ResIcon r={r} size={22} />
-            {(res[r] ?? 0) > 1 && <small>×{res[r]}</small>}
-          </span>
-        ))}
-      </span>
-    );
-  return (
-    <span className={`dm-res ${get ? 'get' : 'give'}`}>
-      <small className="dm-lbl">{label}</small>
-      <span className="dm-items">
-        {list(res).map((r) => (
-          <span key={r} className="dm-r">
-            <ResIcon r={r} size={24} />
-            <span>
-              {(res[r] ?? 0) > 1 ? `${res[r]} ` : ''}
-              {RESOURCE_NAME[r]}
-            </span>
-          </span>
-        ))}
-      </span>
+    <span className="tw-ava" style={{ width: size, height: size, background: PLAYER_HEX[p.color as keyof typeof PLAYER_HEX], color: inkOn(p.color) }}>
+      {p.name.charAt(0).toUpperCase()}
+      {children}
     </span>
   );
 }
 
-function DealPile({ res }: { res: ResourceMap }) {
+/** Карты одной стороны; пусто — «что угодно». */
+function Side({ res, label, miss }: { res: ResourceMap; label?: string; miss?: boolean }) {
   const rs = list(res);
   return (
-    <span className="deal-pile">
-      {rs.map((r, i) => (
-        <span key={r} className="deal-res" style={{ ['--i' as string]: i }}>
-          <ResIcon r={r} size={rs.length > 2 ? 40 : 54} />
-          {(res[r] ?? 0) > 1 && <b>×{res[r]}</b>}
-        </span>
-      ))}
+    <span className={`tw-side ${miss ? 'miss' : ''}`}>
+      {label && <small>{label}</small>}
+      <span className="tw-cards">
+        {rs.length ? (
+          rs.map((r) => (
+            <span key={r} className="tw-card">
+              <ResIcon r={r} size={26} />
+              <b>{res[r]}</b>
+            </span>
+          ))
+        ) : (
+          <em>{L('что угодно', 'кез келген', 'anything')}</em>
+        )}
+      </span>
     </span>
   );
 }
 
-/** B · Караван у берега — компактная полоса (в колонке сверху) */
-export function TradeCaravan(p: Props) {
-  const { t, from, v, answered, ideas } = useOffer(p);
+const SWIPE = 90;
+
+/** Карточка со свайпами. Кнопки по краям делают то же самое — для мыши, клавиатуры и тех, кому так удобнее. */
+export function TradeSwipe(p: Props & { left: number }) {
+  const { t, answered } = useOffer(p);
+  // ответил — карточки больше нет
+  if (answered) return null;
+  return <SwipeCard key={t.id} {...p} />;
+}
+
+function SwipeCard(p: Props & { left: number }) {
+  const { t, from, v } = useOffer(p);
+  const ref = useDealHeight(t.id);
+  const card = useRef<HTMLDivElement>(null);
+  const g = useRef<{ x: number; y: number; dx: number; dy: number; t: number; moved: boolean; id: number } | null>(null);
+  const [lean, setLean] = useState<'' | 'no' | 'yes' | 'edit'>('');
+  const [gone, setGone] = useState(false);
+  const [note, setNote] = useState(false);
+  const noted = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(noted.current), []);
+
+  const place = (x: number, y: number, ms: number) => {
+    const el = card.current;
+    if (!el) return;
+    el.style.transition = ms ? `transform ${ms}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${ms}ms` : 'none';
+    el.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${x * 0.03}deg)`;
+  };
+  const back = () => {
+    setLean('');
+    place(0, 0, 320);
+  };
+  const cant = () => {
+    haptic('error');
+    setNote(true);
+    clearTimeout(noted.current);
+    noted.current = setTimeout(() => setNote(false), 2200);
+    back();
+  };
+  const answer = async (kind: 'accept' | 'decline') => {
+    if (gone || p.busy) return back();
+    if (kind === 'accept' && !v.canAccept) return cant();
+    haptic(kind === 'accept' ? 'success' : 'tap');
+    setGone(true);
+    place(kind === 'accept' ? 480 : -480, 0, 260);
+    if (card.current) card.current.style.opacity = '0';
+    await p.send({ type: 'respondTrade', tradeId: t.id, kind });
+    // не дошло (нет связи) — карточка возвращается (если дошло, её уже убрало новое состояние)
+    await new Promise((r) => setTimeout(r, 400));
+    if (card.current) {
+      card.current.style.opacity = '1';
+      setGone(false);
+      back();
+    }
+  };
+  const edit = () => {
+    back();
+    p.counter();
+  };
+
+  const down = (e: RPointerEvent) => {
+    if (gone || (e.target as Element).closest('button')) return;
+    g.current = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now(), moved: false, id: e.pointerId };
+    try {
+      card.current?.setPointerCapture(e.pointerId);
+    } catch {
+      /* ok */
+    }
+  };
+  const move = (e: RPointerEvent) => {
+    const s = g.current;
+    if (!s || s.id !== e.pointerId) return;
+    s.dx = e.clientX - s.x;
+    s.dy = e.clientY - s.y;
+    if (!s.moved && Math.hypot(s.dx, s.dy) < 8) return;
+    s.moved = true;
+    const side = Math.abs(s.dx) >= Math.abs(s.dy);
+    // вправо без нужных карт и вниз — тянется туго
+    const x = side ? (s.dx > 0 && !v.canAccept ? s.dx * 0.25 : s.dx) : s.dx * 0.15;
+    const y = side ? 0 : s.dy > 0 ? s.dy * 0.15 : s.dy;
+    place(x, y, 0);
+    setLean(side ? (s.dx > 24 ? 'yes' : s.dx < -24 ? 'no' : '') : s.dy < -18 ? 'edit' : '');
+  };
+  const up = (e: RPointerEvent) => {
+    const s = g.current;
+    g.current = null;
+    if (!s || s.id !== e.pointerId) return;
+    if (e.type === 'pointercancel') return back();
+    if (!s.moved) return edit(); // тап — своё предложение
+    const ms = Math.max(1, performance.now() - s.t);
+    // быстрый взмах засчитывается раньше, чем полный путь
+    const far = (d: number) => Math.abs(d) > SWIPE || (Math.abs(d) > 36 && Math.abs(d) / ms > 0.5);
+    if (Math.abs(s.dx) >= Math.abs(s.dy)) {
+      if (far(s.dx)) return void answer(s.dx > 0 ? 'accept' : 'decline');
+    } else if (s.dy < 0 && far(s.dy * 1.5)) return edit();
+    back();
+  };
+
   return (
-    <section key={t.id} className="tro-caravan glass strong" style={{ ['--pc' as string]: PLAYER_HEX[from.color] }} aria-label={L('Входящее предложение', 'Кіріс ұсыныс', 'Incoming offer')}>
-      <div className="trc-row">
-        <button className="trc-ava" onClick={p.counter} aria-label={L('{name}: подробнее и встречное', '{name}: толығырақ және қарсы ұсыныс', '{name}: details and counteroffer', { name: from.name })}>
-          {from.name.charAt(0).toUpperCase()}
-        </button>
-        <span className="trc-terms">
-          <Chips res={t.want} />
-          <Icon name="trade" size={16} />
-          <Chips res={t.give} get />
-        </span>
-        {answered ? (
-          <small className="trc-ans">{answered.kind === 'accept' ? L('Да', 'Иә', 'Yes') : answered.kind === 'decline' ? L('Нет', 'Жоқ', 'No') : L('Встречное', 'Қарсы', 'Counter')}</small>
-        ) : (
-          <>
-            <button className="trc-btn no" aria-label={L('Отказать', 'Бас тарту', 'Decline')} disabled={p.busy} onClick={() => void p.send({ type: 'respondTrade', tradeId: t.id, kind: 'decline' })}>
-              <Icon name="close" size={18} />
-            </button>
-            {!v.canAccept && ideas.length ? (
-              <CounterButton p={p} ideas={ideas} className="trc-btn yes">
-                <Icon name="trade" size={18} />
-              </CounterButton>
-            ) : (
-              <button className="trc-btn yes" aria-label={L('Принять', 'Қабылдау', 'Accept')} disabled={p.busy || !v.canAccept} onClick={() => void p.send({ type: 'respondTrade', tradeId: t.id, kind: 'accept' })}>
-                <Icon name="check" size={20} />
-              </button>
-            )}
-          </>
-        )}
+    <section ref={ref} className={`tw ${lean}`} aria-label={L('Предложение от {name}', '{name} ұсынысы', 'Offer from {name}', { name: from.name })}>
+      <button className="tw-btn no" disabled={p.busy || gone} onClick={() => void answer('decline')} aria-label={L('Мимо', 'Өткізу', 'Ignore')}>
+        <Icon name="close" size={20} />
+      </button>
+      <div className="tw-slot">
+        {p.left > 1 && <span className="tw-more" aria-hidden />}
+        <div ref={card} className="tw-face glass strong" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+          <button className="tw-edit" disabled={gone} onClick={edit} aria-label={L('Предложить своё', 'Өзімше ұсыну', 'Suggest your own')}>
+            <Icon name="feather" size={16} />
+          </button>
+          <span className="tw-who">
+            <Ava p={from} size={24} />
+            <b>{from.name}</b>
+            {p.left > 1 && <small>{L('ещё {n}', 'тағы {n}', '{n} more', { n: p.left - 1 })}</small>}
+          </span>
+          <span className="tw-terms">
+            <Side res={t.want} label={L('Отдаёшь', 'Бересің', 'You give')} miss={total(t.want) > 0 && !hasResources(p.priv.resources, t.want)} />
+            <Icon name="next" size={16} className="tw-arr" />
+            <Side res={t.give} label={L('Получаешь', 'Аласың', 'You get')} />
+          </span>
+          {note && <span className="tw-note">{v.text}</span>}
+          {lean && <span className={`tw-stamp ${lean}`}>{lean === 'yes' ? L('Согласен', 'Келісемін', 'Accept') : lean === 'no' ? L('Мимо', 'Өткізу', 'Ignore') : L('Своё', 'Өзімше', 'My offer')}</span>}
+        </div>
       </div>
-      <small className={`trc-verdict ${v.canAccept ? (v.fair >= 0 ? 'good' : 'warn') : 'bad'}`}>
-        {from.name}: {v.text}
-      </small>
+      <button className={`tw-btn yes ${v.canAccept ? '' : 'off'}`} disabled={p.busy || gone} onClick={() => void answer('accept')} aria-label={L('Согласен', 'Келісемін', 'Accept')}>
+        <Icon name="check" size={22} />
+      </button>
     </section>
   );
 }
 
-function Chips({ res, get }: { res: ResourceMap; get?: boolean }) {
+/** Список: условия, ответы всех за столом и чужие встречные (к ним можно присоединиться). */
+export function TradeTable(p: Props) {
+  const { t, from, v, answered } = useOffer(p);
+  const ref = useDealHeight(`${t.id}-${answered?.kind ?? ''}`);
+  if (answered) return null;
+  const { pub, priv, me, busy } = p;
+  const free = !!pub.settings?.freeTrade;
+  const others = pub.order.filter((id) => id !== pub.order[pub.current] && id !== me && (!t.to || t.to.includes(id)));
   return (
-    <span className={`trc-chips ${get ? 'get' : ''}`}>
-      {list(res).map((r) => (
-        <span key={r} className="trc-chip">
-          <ResIcon r={r} size={24} />
-          <b>{res[r]}</b>
+    <section ref={ref} key={t.id} className="tt glass strong" aria-label={L('Предложение от {name}', '{name} ұсынысы', 'Offer from {name}', { name: from.name })}>
+      <div className="tt-row">
+        <Ava p={from} />
+        <span className="tw-terms">
+          <Side res={t.want} label={L('Отдаёшь', 'Бересің', 'You give')} miss={total(t.want) > 0 && !hasResources(priv.resources, t.want)} />
+          <Icon name="next" size={16} className="tw-arr" />
+          <Side res={t.give} label={L('Получаешь', 'Аласың', 'You get')} />
         </span>
-      ))}
+        <span className="tt-others">
+          {others.map((id) => (
+            <Ava key={id} p={pub.players[id]} size={26}>
+              <Mark kind={t.responses?.[id]?.kind} />
+            </Ava>
+          ))}
+        </span>
+      </div>
+      {free &&
+        others.map((id) => {
+          const r = t.responses?.[id];
+          if (r?.kind !== 'counter') return null;
+          return (
+            <div key={id} className="tt-row tt-counter">
+              <Ava p={pub.players[id]} size={26} />
+              <span className="tw-terms">
+                <Side res={r.want} />
+                <Icon name="next" size={14} className="tw-arr" />
+                <Side res={r.give} />
+              </span>
+              <button className="btn small-act" disabled={busy || !hasResources(priv.resources, r.want)} onClick={() => void p.send({ type: 'respondTrade', tradeId: t.id, kind: 'counter', give: r.give, want: r.want })}>
+                {L('И я так', 'Мен де', 'Me too')}
+              </button>
+            </div>
+          );
+        })}
+      <div className="tt-btns">
+        <button className="btn" disabled={busy} onClick={() => void p.send({ type: 'respondTrade', tradeId: t.id, kind: 'decline' })}>
+          <Icon name="close" size={18} /> {L('Нет', 'Жоқ', 'No')}
+        </button>
+        <button className="btn" onClick={p.counter}>
+          <Icon name="feather" size={18} /> {L('Своё', 'Өзімше', 'Edit')}
+        </button>
+        <button className="btn primary" disabled={busy || !v.canAccept} onClick={() => void p.send({ type: 'respondTrade', tradeId: t.id, kind: 'accept' })}>
+          <Icon name="check" size={18} /> {L('Да', 'Иә', 'Yes')}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Значок ответа игрока: согласен, отказ, встречное, думает. */
+function Mark({ kind }: { kind?: 'accept' | 'decline' | 'counter' }) {
+  return (
+    <span className={`tw-mark ${kind ?? 'wait'}`}>
+      {kind ? <Icon name={kind === 'accept' ? 'check' : kind === 'decline' ? 'close' : 'trade'} size={10} /> : <i />}
     </span>
+  );
+}
+
+/** Мои предложения над доком: кто что ответил. Тап по согласному — обмен, по встречному — подробности. */
+export function MyOffersStrip({ pub, priv, me, bans, busy, send, open }: { pub: PublicState; priv: PrivateView; me: PlayerId; bans: string[]; busy: boolean; send: (a: Action) => Promise<void>; open: () => void }) {
+  const ref = useDealHeight('mine');
+  return (
+    <section ref={ref} className="ms" aria-label={L('Твои предложения', 'Сенің ұсыныстарың', 'Your offers')}>
+      {(pub.trades ?? []).slice(-2).map((t) => (
+        <div key={t.id} className="ms-row glass strong">
+          <button className="ms-terms" onClick={open}>
+            <Side res={t.give} />
+            <Icon name="next" size={14} className="tw-arr" />
+            <Side res={t.want} />
+          </button>
+          <span className="ms-who">
+            {pub.order
+              .filter((id) => id !== me && (!t.to || t.to.includes(id)) && !bans.includes(id))
+              .map((id) => {
+                const r = t.responses?.[id];
+                const ok = r?.kind === 'accept' && hasResources(priv.resources, t.give);
+                return (
+                  <button
+                    key={id}
+                    className={`ms-p ${r?.kind ?? 'wait'}`}
+                    disabled={busy || !r || r.kind === 'decline' || (r.kind === 'accept' && !ok)}
+                    onClick={() => (r?.kind === 'counter' ? open() : void send({ type: 'confirmTrade', tradeId: t.id, with: id }))}
+                    aria-label={`${pub.players[id].name}: ${r?.kind === 'accept' ? L('согласен — обменяться', 'келісті — айырбастау', 'agrees, trade') : r?.kind === 'counter' ? L('встречное', 'қарсы ұсыныс', 'counteroffer') : r ? L('отказ', 'бас тартты', 'declined') : L('думает', 'ойланып жатыр', 'thinking')}`}
+                  >
+                    <Ava p={pub.players[id]} size={32}>
+                      <Mark kind={r?.kind} />
+                    </Ava>
+                  </button>
+                );
+              })}
+          </span>
+          <button className="ms-x" disabled={busy} onClick={() => void send({ type: 'cancelTrade', tradeId: t.id })} aria-label={L('Отменить предложение', 'Ұсынысты болдырмау', 'Cancel offer')}>
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      ))}
+    </section>
   );
 }

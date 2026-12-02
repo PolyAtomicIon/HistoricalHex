@@ -177,7 +177,7 @@ export function eventText(e: GameEvent, name: Names): string | null {
         { p: name(e.player), a: RESOURCE_NAME[e.give], ac: e.giveCount, b: RESOURCE_NAME[e.receive], bc: e.receiveCount },
       );
     case 'tradeOffered':
-      return L('{p} предлагает обмен: {a} → {b}', '{p} айырбас ұсынады: {a} → {b}', '{p} offers a trade: {a} → {b}', { p: name(e.player), a: resourcesText(e.give), b: resourcesText(e.want) });
+      return L('{p} предлагает обмен: {a} → {b}', '{p} айырбас ұсынады: {a} → {b}', '{p} offers a trade: {a} → {b}', { p: name(e.player), a: resourcesText(e.give) || L('что угодно', 'кез келген', 'anything'), b: resourcesText(e.want) || L('что угодно', 'кез келген', 'anything') });
     case 'tradeResponded':
       return null; // ответы видны в панели обмена
     case 'tradeCompleted':

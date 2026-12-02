@@ -90,3 +90,15 @@ export function setPlanNudge(on: boolean): void {
 export function usePlanNudge(): boolean {
   return useSyncExternalStore(subscribe, () => nudge) === 'on';
 }
+
+// ─── Обмен: принимать первое согласие на моё предложение сразу ───
+const AUTO_TRADE_KEY = 'hh.autoTrade';
+let autoTrade: 'on' | 'off' = read(AUTO_TRADE_KEY, ['on', 'off'] as const, 'off');
+export function setAutoTrade(on: boolean): void {
+  autoTrade = on ? 'on' : 'off';
+  save(AUTO_TRADE_KEY, autoTrade);
+}
+export const autoTradeOn = () => autoTrade === 'on';
+export function useAutoTrade(): boolean {
+  return useSyncExternalStore(subscribe, () => autoTrade) === 'on';
+}

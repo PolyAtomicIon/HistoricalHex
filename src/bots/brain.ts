@@ -100,6 +100,21 @@ function pendingTradeResponse(ctx: BotContext): Action | null {
   const trade = (pub.trades ?? (pub.trade ? [pub.trade] : [])).find((t) => !t.responses?.[me] && (!t.to || t.to.includes(me)));
   if (!trade) return null;
   const one = { ...ctx, pub: { ...pub, trade } };
+  // «Что угодно»: бот называет свою цену 1:1, если обмен ему полезен
+  if (!totalResources(trade.give) || !totalResources(trade.want)) {
+    const r = RESOURCES.filter((x) => ctx.priv.resources[x] > 0 && !trade.give[x]);
+    const n = totalResources(trade.give);
+    const best = n
+      ? r
+          .filter((x) => ctx.priv.resources[x] >= n)
+          .map((x) => ({ want: { ...emptyResources(), [x]: n } }))
+          .map((o) => ({ ...o, gain: tradeGain(ctx, trade.give, o.want) }))
+          .sort((a, b) => b.gain - a.gain)[0]
+      : undefined;
+    const near = pub.players[pub.order[pub.current]].points >= pub.settings.vpToWin - 2;
+    if (best && best.gain > 0.05 && !near) return { type: 'respondTrade', tradeId: trade.id, kind: 'counter', give: { ...trade.give }, want: best.want };
+    return { type: 'respondTrade', tradeId: trade.id, kind: 'decline' };
+  }
   const accept = ctx.level === 'easy' ? easyAccepts(one) : smartAccepts(one);
   return { type: 'respondTrade', tradeId: trade.id, kind: accept ? 'accept' : 'decline' };
 }
