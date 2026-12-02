@@ -8070,3 +8070,9 @@ html[data-theme='light'] .fc-awards { color: #7a5200; }
 @keyframes tc-plus { 0% { opacity: 0; transform: translateY(6px); } 15%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) { .offer-alert, .tc-plus { animation: none; } }
 @keyframes offer-drop { from { transform: translateY(-10px); } }
+
+/* Имя ходящего — на плашке его цвета */
+.hud-stack .status-pill .sp-named { display: flex; align-items: center; min-width: 0; padding: 1px; }
+.hud-stack .status-pill .sp-named > span { flex: none; white-space: pre; }
+.hud-stack .status-pill .sp-named > .sp-rest { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hud-stack .status-pill .sp-name { flex: 0 1 auto; min-width: 0; padding: 3px 9px; border-radius: 10px; font-weight: 800; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14); }

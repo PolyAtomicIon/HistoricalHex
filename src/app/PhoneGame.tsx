@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 // Экран игрока: карта на весь экран, поверх — стеклянные панели и шторки.
 
 import { GoalTab, MeTab } from './MeTabs';
@@ -664,7 +665,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
               role="button"
               onClick={() => setSheet('status')}
             >
-              <span className="sp-text">{status}</span>
+              <span className="sp-text">{myTurn && pub.phase !== 'discard' ? status : <NamedStatus text={status} pub={pub} />}</span>
               {deadline && pub.phase !== 'finished' && <TurnClock until={deadline - conn.getState().clockSkew} mine={myTurn} />}
             </div>
           )
@@ -1870,6 +1871,32 @@ function inkOn(hex: string): string {
   if (!m) return '#fff';
   const [r, g, b] = [m[1], m[2], m[3]].map((x) => parseInt(x, 16) / 255);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#111' : '#fff';
+}
+
+/** Строка статуса, где имя того, кого ждём, — на плашке его цвета. */
+function NamedStatus({ text, pub }: { text: string; pub: PublicState }) {
+  const ids = pub.phase === 'discard' ? Object.keys(pub.pendingDiscards ?? {}) : pub.phase === 'finished' ? [] : [pub.order[pub.current]];
+  const out: ReactNode[] = [];
+  let rest = text;
+  for (const id of ids) {
+    const p = pub.players[id];
+    const at = p ? rest.indexOf(p.name) : -1;
+    if (at < 0) continue;
+    if (at) out.push(<span key={`t${id}`}>{rest.slice(0, at)}</span>);
+    out.push(
+      <b key={id} className="sp-name" style={{ background: PLAYER_HEX[p.color], color: inkOn(PLAYER_HEX[p.color]) }}>
+        {p.name}
+      </b>,
+    );
+    rest = rest.slice(at + p.name.length);
+  }
+  if (!out.length) return <>{text}</>;
+  return (
+    <span className="sp-named">
+      {out}
+      {rest.trim() && <span className="sp-rest">{rest}</span>}
+    </span>
+  );
 }
 
 function TurnBanner({ color }: { color: string }) {
