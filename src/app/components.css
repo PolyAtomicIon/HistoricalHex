@@ -8076,3 +8076,13 @@ html[data-theme='light'] .fc-awards { color: #7a5200; }
 .hud-stack .status-pill .sp-named > span { flex: none; white-space: pre; }
 .hud-stack .status-pill .sp-named > .sp-rest { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .hud-stack .status-pill .sp-name { flex: 0 1 auto; min-width: 0; padding: 3px 9px; border-radius: 10px; font-weight: 800; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14); }
+
+/* ТВ: очки — ровным столбцом справа, награды — значками перед ними, ход не сдвигает строку */
+.tv-player .grow { flex: 1; min-width: 0; }
+.tv-player .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-player .faint.small { white-space: nowrap; }
+.tv-player .tv-vp { flex: none; min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+.tv-player.turn { transform: none; }
+.tv-player .dot { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.75); }
+.tv-aw { flex: none; display: flex; gap: 4px; }
+.tv-aw > span { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #f2c14e; color: #2a1d00; }

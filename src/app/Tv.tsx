@@ -211,10 +211,23 @@ export function Tv({ room, pack, screen = true }: { room: RoomView; pack: LorePa
                     <span className="stat"><Icon name="hand" size={14} />{p.resourceCount}</span>
                     <span className="stat"><Icon name="cards" size={14} />{p.devCardCount}</span>
                     <span className="stat"><Icon name="road" size={14} />{p.roadLength}</span>
-                    {pub.longestRoad === id && <span className="bonus">{pack.bonuses.longestRoad}</span>}
-                    {pub.largestArmy === id && <span className="bonus">{pack.bonuses.largestArmy}</span>}
+                    <span className="stat"><Icon name="army" size={14} />{p.knightsPlayed}</span>
                   </div>
                 </div>
+                {(pub.longestRoad === id || pub.largestArmy === id) && (
+                  <span className="tv-aw">
+                    {pub.longestRoad === id && (
+                      <span role="img" aria-label={pack.bonuses.longestRoad} title={pack.bonuses.longestRoad}>
+                        <Icon name="road" size={16} />
+                      </span>
+                    )}
+                    {pub.largestArmy === id && (
+                      <span role="img" aria-label={pack.bonuses.largestArmy} title={pack.bonuses.largestArmy}>
+                        <Icon name="army" size={16} />
+                      </span>
+                    )}
+                  </span>
+                )}
                 <b className="tv-vp display">{p.points}</b>
               </div>
             );
