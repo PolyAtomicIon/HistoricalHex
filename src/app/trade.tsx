@@ -18,7 +18,7 @@ import { setAutoTrade, useAutoTrade } from './prefs';
 
 type Send = (a: Action) => Promise<void>;
 
-export function TradeSheet({ pub, priv, me, send, busy, bans = [] }: { pub: PublicState; priv: PrivateView; me: string; send: Send; busy: boolean; bans?: string[] }) {
+export function TradeSheet({ pub, priv, me, send, busy, bans = [], need }: { pub: PublicState; priv: PrivateView; me: string; send: Send; busy: boolean; bans?: string[]; /** Чего не хватает — сразу в «хочу». */ need?: Partial<ResourceMap> }) {
   const [tab, setTab] = useState<'players' | 'bank'>(pub.trade ? 'players' : 'players');
   return (
     <div className="trade-sheet stack">
@@ -31,17 +31,17 @@ export function TradeSheet({ pub, priv, me, send, busy, bans = [] }: { pub: Publ
           {L('С банком', 'Банкпен', 'With bank')}
         </button>
       </div>
-      {tab === 'players' ? <PlayersTrade pub={pub} priv={priv} me={me} send={send} busy={busy} bans={bans} /> : <BankTrade pub={pub} priv={priv} send={send} busy={busy} />}
+      {tab === 'players' ? <PlayersTrade pub={pub} priv={priv} me={me} send={send} busy={busy} bans={bans} need={need} /> : <BankTrade pub={pub} priv={priv} send={send} busy={busy} need={need} />}
     </div>
   );
 }
 
-function PlayersTrade({ pub, priv, me, send, busy, bans }: { pub: PublicState; priv: PrivateView; me: string; send: Send; busy: boolean; bans: string[] }) {
+function PlayersTrade({ pub, priv, me, send, busy, bans, need }: { pub: PublicState; priv: PrivateView; me: string; send: Send; busy: boolean; bans: string[]; need?: Partial<ResourceMap> }) {
   const opponents = pub.order.filter((id) => id !== me && !pub.players[id].kicked);
   // Кому предложить: по умолчанию всем, кроме тех, с кем ты не торгуешь
   const [to, setTo] = useState<string[]>(() => opponents.filter((id) => !bans.includes(id)));
   const [give, setGive] = useState<ResourceMap>(emptyResources());
-  const [want, setWant] = useState<ResourceMap>(emptyResources());
+  const [want, setWant] = useState<ResourceMap>(() => ({ ...emptyResources(), ...need }));
   const name = namesFrom(pub);
   const mine = pub.order[pub.current] === me ? (pub.trades ?? (pub.trade ? [pub.trade] : [])) : [];
 
@@ -147,9 +147,9 @@ function PlayersTrade({ pub, priv, me, send, busy, bans }: { pub: PublicState; p
   );
 }
 
-function BankTrade({ pub, priv, send, busy }: { pub: PublicState; priv: PrivateView; send: Send; busy: boolean }) {
+function BankTrade({ pub, priv, send, busy, need }: { pub: PublicState; priv: PrivateView; send: Send; busy: boolean; need?: Partial<ResourceMap> }) {
   const [give, setGive] = useState<Resource | null>(null);
-  const [receive, setReceive] = useState<Resource | null>(null);
+  const [receive, setReceive] = useState<Resource | null>(() => RESOURCES.find((r) => (need?.[r] ?? 0) > 0 && pub.bank[r] > 0) ?? null);
   const ratio = (r: Resource) => priv.tradeRatios?.[r] ?? 4;
   const can = give && receive && give !== receive && priv.resources[give] >= ratio(give) && pub.bank[receive] > 0;
   return (

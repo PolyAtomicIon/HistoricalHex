@@ -11,6 +11,8 @@ import { eraIcon } from '../app/era';
 import { usePanZoom } from './usePanZoom';
 import { useBoardLook } from '../app/prefs';
 import { boardLocator } from '../fx/util';
+import { nearestSpot } from '../app/spot';
+import type { Spot } from '../app/spot';
 import './board2d.css';
 import { L } from '../i18n/l';
 
@@ -51,6 +53,10 @@ export interface Board2DProps {
   onVertex?: (v: VertexId) => void;
   onEdge?: (e: EdgeId) => void;
   onHex?: (h: HexId) => void;
+  /** Нажатие на любое место, пока нет подсвеченных целей. */
+  onSpot?: (s: Spot | null) => void;
+  /** Число этого хода: жетоны с ним светятся. */
+  rolled?: number;
   recent?: string[];
   selected?: string;
   flash?: { hexes: HexId[]; key: number };
@@ -275,8 +281,16 @@ export function Board2D(props: Board2DProps) {
 
   // Тап мимо цели — берём ближайшую в радиусе 36 px (пальцу не нужно попадать точно)
   const onSnap = (e: React.MouseEvent) => {
-    if (!interactive) return;
     const tgt = e.target as Element;
+    if (!interactive) {
+      if (!props.onSpot || tgt.closest('button')) return;
+      const svg = svgRef.current;
+      const m = (svg?.querySelector<SVGGElement>('.b2d-rot') ?? svg)?.getScreenCTM();
+      if (!m) return;
+      const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+      props.onSpot(nearestSpot(topo, (v) => geo.vertexPos.get(v), p.x, p.y, S));
+      return;
+    }
     if (tgt.closest('.vertex-target, .edge-target, .hex-target')) return;
     let best: { el: Element; d: number } | undefined;
     pz.ref.current?.querySelectorAll('.vertex-target .vis, .edge-target .vis').forEach((n) => {
@@ -405,8 +419,9 @@ export function Board2D(props: Board2DProps) {
               const pips = 6 - Math.abs(7 - h.number);
               const robbed = h.id === view.robberHex && !idleRobber;
               return (
-                <g key={h.id} transform={`translate(${c.x} ${c.y}) scale(${look.tokens})`} className={`token ${red ? 'red' : ''} ${robbed ? 'off' : ''} ${robbed && props.hexMarks ? 'soft' : ''}`}>
+                <g key={h.id} transform={`translate(${c.x} ${c.y}) scale(${look.tokens})`} className={`token ${red ? 'red' : ''} ${robbed ? 'off' : ''} ${robbed && props.hexMarks ? 'soft' : ''} ${props.rolled === h.number && !robbed ? 'rolled' : ''}`}>
                   <Up>
+                  {props.rolled === h.number && !robbed && <circle className="tk-roll" r={S * 0.43} />}
                   <circle className="tk-shadow" cx={0} cy={5} r={S * 0.29} />
                   <circle className="tk-face" r={S * 0.29} fill={`url(#${id('token')})`} />
                   <text className="tk-num" y={-S * 0.035}>

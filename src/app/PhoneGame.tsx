@@ -36,6 +36,10 @@ import { PlayerProfileCard } from './Profile';
 import { enablePush, pushSupport } from './pwa';
 import { TurnSettings } from './TurnSettings';
 import { IncomingTrade, TradeSheet } from './trade';
+import { RollChip, useShownRoll } from './RollChip';
+import { SpotCard } from './SpotCard';
+import { spotOptions } from './spot';
+import type { Spot, SpotOption } from './spot';
 import { HandMini, RES_COLOR, ResChips, ResourcePicker, ResourceStepper, TradeGrid, sum } from './widgets';
 import { ResIcon } from './ResIcon';
 import { threatInfo, useAttacking, useGameFx } from './useGameFx';
@@ -204,6 +208,11 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
   const [build, setBuild] = useState<BuildMode | null>(null);
   const [selected, setSelected] = useState<string>();
   const [busy, setBusy] = useState(false);
+  // Нажатое место карты (без режима стройки)
+  const [spot, setSpot] = useState<(Spot & { t: number }) | null>(null);
+  // Чего не хватило на постройку — сразу в форму обмена
+  const [need, setNeed] = useState<Partial<ResourceMap>>();
+  const roll = useShownRoll(pub);
   const [plan, setPlanState] = useState<PlanStep[]>(() => loadPlan(room.pin, me));
   const [planPick, setPlanPick] = useState<PlanPick>(null);
   // Тап по шагу плана — показать место на карте на несколько секунд
@@ -288,6 +297,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
   useEffect(() => {
     setSelected(undefined);
     setBuild(null);
+    setSpot(null);
   }, [pub.phase, pub.current, pub.turn, pub.setup?.step, pub.roadBuildingLeft]);
 
   // Входящее предложение обмена — открываем шторку
@@ -386,7 +396,45 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
       haptic('tap');
       return;
     }
+    // второе нажатие на то же место в режиме стройки — сразу строим (есть «Отменить»); на расстановке отмены нет
+    if (id === selected && build && targets && pub.phase === 'main') {
+      haptic('success');
+      void send(targets.action(id)).then((ok) => ok && setSelected(undefined));
+      return;
+    }
     setSelected(id === selected ? undefined : id);
+  };
+
+  const spotOn = !planPick && !build && sheet === null && (pub.phase === 'main' || pub.phase === 'roll' || pub.phase === 'discard' || (pub.phase === 'moveRobber' && !myTurn));
+  const spotInfo = spot && spotOn ? spotOptions(pub, priv, me, spot) : null;
+  const canBuildNow = myTurn && pub.phase === 'main';
+  const buildSpot = async (o: SpotOption) => {
+    const action: Action = o.kind === 'road' ? { type: 'buildRoad', edge: o.at } : o.kind === 'settlement' ? { type: 'buildSettlement', vertex: o.at } : { type: 'buildCity', vertex: o.at };
+    haptic('success');
+    if (await send(action)) setSpot(null);
+  };
+  const planSpot = (o: SpotOption) => {
+    setSpot(null);
+    if (plan.some((s) => s.kind === o.kind && 'at' in s && s.at === o.at)) return setSheet('plan');
+    const step = { id: newStepId(), kind: o.kind, at: o.at } as PlanStep;
+    const have = new Set(plan.flatMap((s) => (s.kind === 'road' ? [s.at] : [])));
+    const roads: PlanStep[] = o.roads.filter((e) => !have.has(e)).map((e) => ({ id: newStepId(), kind: 'road', at: e, for: step.id }));
+    setPlan([...plan, ...roads, step]);
+    haptic('tap');
+    setGameToast({ text: L('Добавлено в план', 'Жоспарға қосылды', 'Added to the plan'), key: Date.now() });
+  };
+  const onSpot = (s: Spot | null) => {
+    if (!spotOn) return;
+    const now = Date.now();
+    const same = !!s && !!spot && s.vertex === spot.vertex && s.edge === spot.edge;
+    // второе нажатие на то же место — построить
+    const first = spotInfo?.options[0];
+    if (same && first && canBuildNow && first.affordable && !first.roads.length && now - spot.t > 320) return void buildSpot(first);
+    if (same && now - spot.t <= 320) return; // двойной тап — это приближение карты
+    const info = s && spotOptions(pub, priv, me, s);
+    if (!info) return setSpot(null);
+    sfx.play('tick');
+    setSpot({ ...s, t: now });
   };
 
   const runPlan = async () => {
@@ -422,6 +470,9 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
       };
     });
 
+  const spotFirst = spotInfo?.options[0];
+  if (spotFirst) ghosts.push({ ...(spotFirst.kind === 'road' ? { edge: spotFirst.at } : { vertex: spotFirst.at }), kind: spotFirst.kind, color: meP.color, broken: false });
+
   const status = myTurn ? myPhaseText(pub) : phaseText(pub);
   const deadline = room.deadlines[current];
   const hints = goalHints(pub, priv, me);
@@ -443,7 +494,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
   const nudgeOn = usePlanNudge();
   const showNudge = nudgeOn && nudgeWanted && nudgeDue;
   // Игрок ставит постройку — никаких карточек поверх карты; награды и т. п. ждут и сами уходят через 7 с
-  const placing = !!build || !!selected || !!planPick || (myTurn && (pub.phase === 'setup' || pub.phase === 'roadBuilding'));
+  const placing = !!spot || !!build || !!selected || !!planPick || (myTurn && (pub.phase === 'setup' || pub.phase === 'roadBuilding'));
   useEffect(() => {
     if (!notice || placing) return;
     const t = setTimeout(() => markSeen(notice.key), 7000);
@@ -489,6 +540,8 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
           onVertex={tap}
           onEdge={tap}
           onHex={tap}
+          onSpot={onSpot}
+          rolled={roll?.fresh ? roll.total : undefined}
           selected={selected}
           fx={fx}
           ghosts={ghosts}
@@ -523,6 +576,17 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
           )}
         </span>
       </header>
+
+      {roll && !focusPlayer && (
+        <RollChip
+          key={roll.key}
+          roll={roll}
+          onClick={() => {
+            setInfoTab('nums');
+            setSheet('info');
+          }}
+        />
+      )}
 
       {/* Верх экрана — одна колонка: статус, захват, уведомления. Ничего не накладывается. */}
       <div className="hud-stack">
@@ -679,7 +743,25 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
         </div>
       )}
 
-      {planHead && !build && !planPick && !selected ? (
+      {spotInfo && (
+        <SpotCard
+          options={spotInfo.options}
+          note={spotInfo.note}
+          priv={priv}
+          canAct={canBuildNow}
+          busy={busy}
+          onBuild={(o) => void buildSpot(o)}
+          onPlan={planSpot}
+          onTrade={(n) => {
+            setSpot(null);
+            setNeed(n);
+            setSheet('trade');
+          }}
+          onClose={() => setSpot(null)}
+        />
+      )}
+
+      {spotInfo ? null : planHead && !build && !planPick && !selected ? (
         <button key="ph" className={`board-hint glass turn-hint plan-hint ${planHead.status}`} onClick={() => setSheet('plan')}>
           <Icon name="plan" size={18} />
           {planHead.status === 'short' ? (
@@ -701,7 +783,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
         </div>
       )}
 
-      {room.canUndo && myTurn && !selected && !build && !planPick && (
+      {room.canUndo && myTurn && !spotInfo && !selected && !build && !planPick && (
         <button
           key={`undo${pub.turn}`}
           className="undo-chip glass strong"
@@ -747,14 +829,14 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
       )}
       <FactPopup pack={pack} allowed={factsShown && showFact && !sheet && !showNudge && !notice && !placing} onRead={(f) => { setOpenFact(f); setSheet('fact'); }} />
 
-      {planReady && !build && !selected && !planPick && (
+      {planReady && !spotInfo && !build && !selected && !planPick && (
         <button className="plan-run glass" disabled={busy} onClick={() => void runPlan()}>
           <Icon name="play" size={18} /> {L('Выполнить план · {a} из {b}', 'Жоспарды орындау · {a} / {b}', 'Run plan · {a} of {b}', { a: checked.filter((c) => c.status === 'ready').length, b: checked.length })}
         </button>
       )}
 
-      {showOffer && (tradeUi === 'swipe' ? <TradeSwipe {...offerProps} left={offersToMe.filter((t) => !t.responses?.[me]).length} /> : <TradeTable {...offerProps} />)}
-      {myTurn && pub.phase === 'main' && !!pub.trades?.length && sheet === null && !build && !selected && !planPick && (
+      {showOffer && !spotInfo && (tradeUi === 'swipe' ? <TradeSwipe {...offerProps} left={offersToMe.filter((t) => !t.responses?.[me]).length} /> : <TradeTable {...offerProps} />)}
+      {myTurn && pub.phase === 'main' && !!pub.trades?.length && sheet === null && !spotInfo && !build && !selected && !planPick && (
         <MyOffersStrip pub={pub} priv={priv} me={me} bans={bans} busy={busy} send={sendVoid} open={() => setSheet('trade')} />
       )}
 
@@ -785,9 +867,9 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
       </section>
 
       {/* ─── шторки ─── */}
-      <Sheet open={sheet === 'trade'} onClose={() => setSheet(null)} title={L('Обмен', 'Алмасу', 'Trade')}>
+      <Sheet open={sheet === 'trade'} onClose={() => { setSheet(null); setNeed(undefined); }} title={L('Обмен', 'Алмасу', 'Trade')}>
         {myTurn && pub.phase === 'main' ? (
-          <TradeSheet pub={pub} priv={priv} me={me} send={sendVoid} busy={busy} bans={bans} />
+          <TradeSheet pub={pub} priv={priv} me={me} send={sendVoid} busy={busy} bans={bans} need={need} />
         ) : (
           <p className="muted">{L('Торговать можно в свой ход после броска. А пока — заготовь обмен в «Плане»', 'Сауданы өз жүрісіңде, кубик тасталғаннан кейін жасауға болады. Әзірге — «Жоспарда» алмасуды дайында', 'You can trade on your turn after the roll. Until then, prepare a trade in the "Plan"')}</p>
         )}

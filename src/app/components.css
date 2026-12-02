@@ -7923,3 +7923,58 @@ html.lite .hub-hero-img { animation: none; }
 .pbar.compact .pc-ava { position: relative; }
 .tta-h { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; color: var(--ink-2); }
 @media (prefers-reduced-motion: reduce) { .tw, .tt { animation: none; } .ms-p.accept .tw-ava { animation: none; } }
+
+/* ═══ Нажатие на карту: карточка места ═══ */
+.spot {
+  position: absolute;
+  z-index: 8;
+  left: 12px;
+  right: 12px;
+  max-width: 460px;
+  margin: 0 auto;
+  bottom: calc(var(--safe-b) + var(--dock-h) + 20px);
+  padding: 12px 40px 12px 12px;
+  border-radius: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: deal-in 260ms var(--spring) both;
+}
+.spot-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.spot-ic { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(var(--fg-rgb), 0.1); }
+.spot-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.2; }
+.spot-t b { font-size: 16px; }
+.spot-t small { font-size: 13px; color: var(--ink-2); }
+.spot-cost { display: flex; flex-wrap: wrap; gap: 2px; }
+.spot-cost .no { opacity: 0.3; }
+.spot-b { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.spot-b .btn { min-height: 44px; padding: 0 14px; font-size: 15px; }
+.spot-note { margin: 0; font-size: 14px; color: var(--ink-2); }
+.spot-x { position: absolute; top: 0; right: 0; width: 44px; height: 44px; border: 0; background: none; color: var(--ink-2); display: grid; place-items: center; }
+/* ═══ Что выпало ═══ */
+.roll-chip {
+  position: absolute;
+  z-index: 6;
+  left: 12px;
+  top: calc(var(--safe-t) + 10px + max(58px, var(--pbar-h, 58px)) + 8px);
+  min-width: 46px;
+  padding: 5px 8px 6px;
+  border: 0;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  color: var(--ink);
+  opacity: 0.55;
+  transition: opacity 200ms;
+}
+.roll-chip b { font: 800 22px/1 var(--f-display); font-variant-numeric: tabular-nums; }
+.roll-chip.red b, .roll-chip.seven b { color: var(--bad-text, #e0483e); }
+.roll-chip.fresh { opacity: 1; animation: roll-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes roll-in { from { transform: scale(1.5); opacity: 0; } }
+.rch-dice { display: flex; gap: 3px; }
+.rch-dice i { width: 16px; height: 16px; padding: 2px; border-radius: 4px; background: #fff; display: grid; grid-template-columns: repeat(3, 1fr); place-items: center; }
+.rch-dice u { width: 3px; height: 3px; border-radius: 50%; }
+.rch-dice u.on { background: #1b2230; }
+@media (prefers-reduced-motion: reduce) { .spot, .roll-chip.fresh { animation: none; } }

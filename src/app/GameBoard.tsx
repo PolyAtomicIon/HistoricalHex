@@ -8,6 +8,7 @@ import { longestRoadPath, topologyFor } from '../engine';
 import { Board2D } from '../board2d/Board2D';
 import type { GameFx } from './useGameFx';
 import { useLite } from './lite';
+import type { Spot } from './spot';
 
 
 const MODE_KEY = 'hh.boardMode';
@@ -85,6 +86,8 @@ export function GameBoard({
   onVertex,
   onEdge,
   onHex,
+  onSpot,
+  rolled,
   selected,
   fx,
   ghosts,
@@ -109,6 +112,10 @@ export function GameBoard({
   onVertex?: (v: string) => void;
   onEdge?: (e: string) => void;
   onHex?: (h: string) => void;
+  /** Нажатие на любое место карты (когда нечего выбирать): угол, ребро или пусто. */
+  onSpot?: (s: Spot | null) => void;
+  /** Число, выпавшее в этот ход, — его жетоны светятся. */
+  rolled?: number;
   selected?: string;
   fx: GameFx;
   /** Показать постройки игрока (тап по игроку). */
@@ -148,6 +155,8 @@ export function GameBoard({
       onVertex={onVertex}
       onEdge={onEdge}
       onHex={onHex}
+      onSpot={onSpot}
+      rolled={rolled}
       selected={selected}
       recent={fx.recent}
       flash={fx.flash}
@@ -174,6 +183,7 @@ export function GameBoard({
           onVertex={onVertex}
           onEdge={onEdge}
           onHex={onHex}
+          onSpot={onSpot}
           selected={selected}
           recent={fx.recent}
           flash={fx.flash}

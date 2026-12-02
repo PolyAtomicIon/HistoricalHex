@@ -17,6 +17,8 @@ import { Atmosphere } from './Atmosphere';
 import { DEFAULT_PALETTE, EnvCtx, type Env, type Palette, type Rig } from './rig';
 import { inTelegram } from '../app/tg';
 import Sea from './Sea';
+import { nearestSpot } from '../app/spot';
+import type { Spot } from '../app/spot';
 import Tiles, { type TileInfo } from './Terrain';
 import { EdgeMarker, Flashes, Harbors, HexMarker, Tokens, VertexMarker, useResetCursor } from './Markers';
 import { Buildings, Ghosts, RaidZone, Robber, Roads, Slots, edgeY, vertexY, type GhostSpec, type PieceCtx } from './Pieces';
@@ -25,6 +27,8 @@ export type BoardMode = '2d' | '25d' | '3d';
 
 export interface Board3DProps extends BoardProps {
   mode: BoardMode;
+  /** Нажатие на любое место карты, пока нет подсвеченных целей. */
+  onSpot?: (s: Spot | null) => void;
   /** Первые кадры сцены нарисованы (шейдеры собраны) — можно убирать экран загрузки. */
   onReady?: () => void;
   palette?: Palette;
@@ -599,6 +603,33 @@ function Scene(props: Board3DProps & { rig: Rig }) {
       <Roads roads={view.roads} colors={colors} ctx={ctx} me={props.me} longest={props.longest} spot={props.spot} />
       <Buildings buildings={view.buildings} colors={colors} ctx={ctx} me={props.me} spot={props.spot} />
       <Ghosts ghosts={ghosts} ctx={ctx} />
+      {/* Нажатие на любое место карты: невидимая плоскость на высоте поля. Сдвиг камеры нажатием не считается. */}
+      {props.onSpot && hl.vertices.size + hl.edges.size + hl.hexes.size === 0 && (
+        <mesh
+          rotation={[-Math.PI / 2, 0, 0]}
+          position={[0, 0.2, 0]}
+          onClick={(e) => {
+            if (e.delta > 10) return;
+            // Ищем в пикселях экрана: у дома есть высота, и его крыша на экране выше места, где он стоит
+            const box = (e.nativeEvent.target as HTMLElement).getBoundingClientRect();
+            const px = new Map<string, { x: number; y: number }>();
+            for (const [v, p] of world.vert) {
+              const q = new THREE.Vector3(p[0], vertexY(ctx, v) + (view.buildings[v] ? 0.16 : 0), p[1]).project(e.camera);
+              px.set(v, { x: ((q.x + 1) / 2) * box.width, y: ((1 - q.y) / 2) * box.height });
+            }
+            const sides = [...world.topo.edges.values()].map((d) => {
+              const a = px.get(d.vertices[0])!;
+              const b = px.get(d.vertices[1])!;
+              return Math.hypot(a.x - b.x, a.y - b.y);
+            });
+            const side = sides.reduce((a, b) => a + b, 0) / Math.max(1, sides.length);
+            props.onSpot!(nearestSpot(world.topo, (v) => px.get(v), e.nativeEvent.clientX - box.left, e.nativeEvent.clientY - box.top, side));
+          }}
+        >
+          <planeGeometry args={[world.radius * 6, world.radius * 6]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      )}
       <ViewShift on={!props.viewStatic} />
       {raid3d && <Raid3D key={raid3d.key} ev={raid3d} />}
       {tanks3d && <Tanks3D key={tanks3d.key} ev={tanks3d} />}

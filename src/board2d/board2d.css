@@ -621,3 +621,8 @@ html.lite .b2d .tile-res .tr-disk {
 .b2d-reset { margin-bottom: var(--deal-h, 0px); transition: margin-bottom 260ms ease-out; }
 .b2d-reset.b2d-turn { right: auto; left: 12px; }
 .b2d-reset { bottom: calc(env(safe-area-inset-bottom, 0px) + var(--dock-h, 180px) + 72px); }
+
+/* Число этого хода: кольцо вокруг жетона */
+.b2d .tk-roll { fill: #ffc93c; stroke: #fff; stroke-width: 5; transform-box: fill-box; transform-origin: center; animation: tk-roll 420ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes tk-roll { from { transform: scale(0.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .b2d .tk-roll { animation: none; } }

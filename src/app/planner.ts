@@ -77,7 +77,7 @@ const costOf = (s: PlanStep): ResourceMap | null =>
           ? COSTS.devCard
           : null;
 
-function missingOf(have: ResourceMap, need: ResourceMap): Partial<ResourceMap> {
+export function missingOf(have: ResourceMap, need: ResourceMap): Partial<ResourceMap> {
   const out: Partial<ResourceMap> = {};
   for (const r of RESOURCES) if ((need[r] ?? 0) > (have[r] ?? 0)) out[r] = need[r] - have[r];
   return out;
