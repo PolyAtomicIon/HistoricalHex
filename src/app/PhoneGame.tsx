@@ -1582,8 +1582,6 @@ function FocusCard({
           <span><Icon name="hand" size={12} /> {p.resourceCount}</span>
           <span><Icon name="cards" size={12} /> {p.devCardCount}</span>
           <span title={L('Сыграно воинов', 'Ойналған жауынгерлер', 'Warriors played')}><Icon name="army" size={12} /> {p.knightsPlayed}</span>
-          {pub.longestRoad === id && <span className="bonus">{pack.bonuses.longestRoad}</span>}
-          {pub.largestArmy === id && <span className="bonus">{pack.bonuses.largestArmy}</span>}
         </small>
       </span>
       </button>
@@ -1594,6 +1592,20 @@ function FocusCard({
         </button>
       )}
       </div>
+      {(pub.longestRoad === id || pub.largestArmy === id) && (
+        <div className="fc-awards">
+          {pub.longestRoad === id && (
+            <span>
+              <Icon name="road" size={14} /> {pack.bonuses.longestRoad}
+            </span>
+          )}
+          {pub.largestArmy === id && (
+            <span>
+              <Icon name="army" size={14} /> {pack.bonuses.largestArmy}
+            </span>
+          )}
+        </div>
+      )}
       <IncomeStrip pub={pub} pid={id} />
       {/* районы игрока по очереди — отдельной строкой внизу, ничего не выталкивает за край */}
       {part && part.total > 1 && (

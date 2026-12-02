@@ -259,7 +259,11 @@ export function Board2D(props: Board2DProps) {
     if (r) {
       // небольшой район — приблизить сильнее, но не больше 2.2
       const pad = 40;
-      pz.fitTo({ left: r.left - pad, top: r.top - pad, right: r.right + pad, bottom: r.bottom + pad }, 2.2);
+      // карточка игрока сверху и панель снизу закрывают карту — дома показываем между ними
+      const card = document.querySelector('.focus-card')?.getBoundingClientRect();
+      const dock = document.querySelector('.dock')?.getBoundingClientRect();
+      const free = card ? { top: card.bottom - box.top, bottom: (dock ? dock.top : box.bottom) - box.top } : undefined;
+      pz.fitTo({ left: r.left - pad, top: r.top - pad, right: r.right + pad, bottom: r.bottom + pad }, 2.2, free);
     }
   }, [props.spotlight, props.spotKey]); // eslint-disable-line react-hooks/exhaustive-deps
 

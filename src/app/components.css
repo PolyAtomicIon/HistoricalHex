@@ -8011,3 +8011,10 @@ html[data-theme='light'] :is(.tw-face, .tt, .spot-card, .ms-row) { background: r
 .rbc-p { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
 /* телефон: плашки под статусом не наползают на число хода слева */
 @media (max-width: 899px) { .hud-stack { gap: 10px; } .hud-stack > .status-pill { min-height: 46px; display: flex; align-items: center; } }
+
+/* Карточка игрока: плотная, награды отдельной строкой, «Бан» не налезает */
+.focus-card { background: rgba(var(--sd2), 0.96) !important; }
+.fc-row .fc-ban { flex: none; }
+.fc-awards { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 4px; font-size: 13px; font-weight: 700; color: #f2b544; }
+.fc-awards span { display: inline-flex; align-items: center; gap: 6px; }
+html[data-theme='light'] .fc-awards { color: #7a5200; }

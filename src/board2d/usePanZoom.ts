@@ -210,7 +210,7 @@ export function usePanZoom(enabled: boolean) {
   const reset = () => animateTo(1, 0, 0);
 
   /** Приблизить так, чтобы прямоугольник (в координатах обёртки при текущем зуме) занял экран. */
-  const fitTo = (r: { left: number; top: number; right: number; bottom: number }, maxScale = 2) => {
+  const fitTo = (r: { left: number; top: number; right: number; bottom: number }, maxScale = 2, free?: { top: number; bottom: number }) => {
     const el = ref.current;
     if (!el) return;
     const { s, x, y } = t.current;
@@ -222,6 +222,12 @@ export function usePanZoom(enabled: boolean) {
     const w = el.clientWidth;
     const h = el.clientHeight;
     const pad = 70;
+    // Часть карты закрыта панелями — вписываем в свободную полосу (можно и чуть отдалить)
+    if (free && free.bottom - free.top > 120) {
+      const fh = free.bottom - free.top;
+      const k = Math.max(0.7, Math.min(maxScale, (w - pad) / Math.max(1, x1 - x0), (fh - 24) / Math.max(1, y1 - y0)));
+      return animateTo(k, w / 2 - ((x0 + x1) / 2) * k, (free.top + free.bottom) / 2 - ((y0 + y1) / 2) * k);
+    }
     const k = Math.max(1, Math.min(maxScale, (w - pad) / Math.max(1, x1 - x0), (h * 0.55) / Math.max(1, y1 - y0)));
     if (k < 1.15) return animateTo(1, 0, 0);
     const cx = (x0 + x1) / 2;
