@@ -32,7 +32,7 @@ export function SpotCard({
   onClose: () => void;
 }) {
   return (
-    <section className="spot glass strong" aria-label={L('Что построить здесь', 'Мұнда не салуға болады', 'What to build here')}>
+    <section className="spot-card glass strong" aria-label={L('Что построить здесь', 'Мұнда не салуға болады', 'What to build here')}>
       {options.map((o) => {
         const ready = o.affordable && !o.roads.length;
         const miss = RESOURCES.filter((r) => (o.missing[r] ?? 0) > 0);

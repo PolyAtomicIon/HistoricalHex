@@ -59,7 +59,7 @@ export function RobberCard({ pub, priv, me, pack, onClose }: { pub: PublicState;
     );
   };
   return (
-    <section className="spot robber-card glass strong" aria-label={pack.robber.name}>
+    <section className="spot-card robber-card glass strong" aria-label={pack.robber.name}>
       <div className="rbc-head">
         <b>{pack.robber.name}</b>
         {res && (

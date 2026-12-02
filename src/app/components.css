@@ -7925,7 +7925,7 @@ html.lite .hub-hero-img { animation: none; }
 @media (prefers-reduced-motion: reduce) { .tw, .tt { animation: none; } .ms-p.accept .tw-ava { animation: none; } }
 
 /* ═══ Нажатие на карту: карточка места ═══ */
-.spot {
+.spot-card {
   position: absolute;
   z-index: 8;
   left: 12px;
@@ -7977,7 +7977,7 @@ html.lite .hub-hero-img { animation: none; }
 .rch-dice i { width: 16px; height: 16px; padding: 2px; border-radius: 4px; background: #fff; display: grid; grid-template-columns: repeat(3, 1fr); place-items: center; }
 .rch-dice u { width: 3px; height: 3px; border-radius: 50%; }
 .rch-dice u.on { background: #1b2230; }
-@media (prefers-reduced-motion: reduce) { .spot, .roll-chip.fresh { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .spot-card, .roll-chip.fresh { animation: none; } }
 
 /* Лобби: играю здесь / общий экран — только на больших экранах (телефон и так играет) */
 @media (max-width: 699px) { .lb-screen { display: none; } }
@@ -7985,8 +7985,8 @@ html.lite .hub-hero-img { animation: none; }
 /* Число хода живёт в шапке: на телефоне — под полосой игроков слева, на широком экране — рядом с ней */
 .hud-top > .roll-chip { left: 2px; top: calc(max(58px, var(--pbar-h, 58px)) + 8px); }
 /* карточки поверх карты — плотные: сквозь них не видно домов и гаваней */
-.tw-face, .tt, .spot, .ms-row { background: rgba(var(--sd2), 0.94) !important; }
-html[data-theme='light'] :is(.tw-face, .tt, .spot, .ms-row) { background: rgba(255, 255, 255, 0.96) !important; }
+.tw-face, .tt, .spot-card, .ms-row { background: rgba(var(--sd2), 0.94) !important; }
+html[data-theme='light'] :is(.tw-face, .tt, .spot-card, .ms-row) { background: rgba(255, 255, 255, 0.96) !important; }
 @media (max-width: 899px) { .roll-chip.away { display: none; } }
 @media (min-width: 900px) {
   .hud-top { align-items: center; }
@@ -7996,7 +7996,7 @@ html[data-theme='light'] :is(.tw-face, .tt, .spot, .ms-row) { background: rgba(2
 }
 /* Широкий экран: обмен и стройка — справа от дока, карту не закрывают */
 @media (min-width: 1240px) {
-  .tw, .tt, .ms, .spot { left: calc(50% + 292px); right: auto; width: min(440px, calc(50% - 304px)); margin: 0; bottom: calc(var(--safe-b) + 10px); }
+  .tw, .tt, .ms, .spot-card { left: calc(50% + 292px); right: auto; width: min(440px, calc(50% - 304px)); margin: 0; bottom: calc(var(--safe-b) + 10px); }
   .board-hint, .plan-run, .fact-pop, .fact-chip, .wait-fact, .confirm, .undo-chip, .rob-pick, .steal-pop.dock-pop { margin-bottom: 0; }
 }
 .update-toast { border: 0; color: inherit; font: inherit; font-weight: 700; min-height: 44px; cursor: pointer; }
@@ -8009,3 +8009,5 @@ html[data-theme='light'] :is(.tw-face, .tt, .spot, .ms-row) { background: rgba(2
 .rbc-blocked > small { font-size: 13px; color: var(--ink-2); }
 .rbc-blocked > span { display: flex; flex-wrap: wrap; gap: 8px 14px; }
 .rbc-p { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+/* телефон: плашки под статусом не наползают на число хода слева */
+@media (max-width: 899px) { .hud-stack { gap: 10px; } .hud-stack > .status-pill { min-height: 46px; display: flex; align-items: center; } }
