@@ -141,12 +141,20 @@ const hiddenTabs = new Set<string>();
 /** Живые подключения: кто (устройство) и в какой комнате — для статуса друзей и приглашений. */
 interface LiveConn {
   me?: string;
+  /** Место в комнате: своё устройство или другое устройство того же аккаунта. */
+  seat?: string;
   room?: Room;
   send: (m: ServerMsg) => void;
 }
 const conns = new Set<LiveConn>();
 /** Профиль устройства (без создания нового). */
 const profileIdOf = (pid: string) => findProfile(pid)?.id ?? pid;
+
+/** Все устройства того же профиля (включая это). */
+const myDevices = (me: string): string[] => {
+  const p = findProfile(me);
+  return p ? [...new Set([me, ...devicesOf(p.id), p.id])] : [me];
+};
 
 /** Друзья со статусом: в сети, в лобби или за столом. Сначала играющие, потом в сети. */
 function friendsList(me: string): FriendRow[] {
@@ -160,9 +168,10 @@ function friendsList(me: string): FriendRow[] {
     if (!want.has(id)) continue;
     const cur = at.get(id) ?? { online: true };
     const r = c.room;
-    if (r && r.isSeated(c.me) && r.status !== 'finished' && !cur.where) {
+    const seat = c.seat ?? c.me;
+    if (r && r.isSeated(seat) && r.status !== 'finished' && !cur.where) {
       cur.where = { pin: r.pin, state: r.status === 'lobby' ? 'lobby' : 'playing', era: r.settings.lore };
-      cur.seatName = r.seats.get(c.me)?.name;
+      cur.seatName = r.seats.get(seat)?.name;
     }
     at.set(id, cur);
   }
@@ -190,18 +199,21 @@ const profileMsg = (me: string): ServerMsg => {
 const invitedAt = new Map<string, number>();
 // «Твой ход»: если через 8 с человек всё ещё не ответил и он не в сети или игра свёрнута — пуш
 Room.onWaiting = (room, pid) => {
-  if (!hasPush(pid)) return;
+  const devices = myDevices(pid).filter(hasPush);
+  if (!devices.length) return;
   setTimeout(() => {
     if (!room.isWaitingOn(pid) || room.isDisposed) return;
-    if (room.isOnline(pid) && !hiddenTabs.has(pid)) return;
+    // Игра открыта хоть на одном его устройстве — пуш не нужен
+    if ([...conns].some((c) => c.room === room && c.seat === pid && c.me && !hiddenTabs.has(c.me))) return;
     const st = room.state;
     const discard = st?.phase === 'discard';
-    void sendPush(pid, {
+    const push = {
       title: discard ? 'Сбрось карты' : 'Твой ход',
       body: discard ? `Выпала семёрка — нужно сбросить половину. Комната ${room.pin}` : `HistoricalHex · комната ${room.pin}. Кубики ждут!`,
       url: `${APP_URL}?pin=${room.pin}`,
       tag: `turn-${room.pin}`,
-    });
+    };
+    for (const d of devices) void sendPush(d, push);
   }, 8000);
 };
 
@@ -328,20 +340,28 @@ wss.on('connection', (ws: WebSocket, req) => {
   const send = (msg: ServerMsg) => {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
   };
+  /** Место в текущей комнате (см. Room.seatFor); меняется только между detach и attach. */
+  let seat: string | undefined;
+  /** Экран ТВ (?tv): всегда зритель, руку хозяина аккаунта не показывает. */
+  let tv = false;
   const client: Client = {
     get me() {
-      return me!;
+      return seat ?? me!;
     },
     send,
   };
 
   const live: LiveConn = { send };
   conns.add(live);
+  const seatIn = (r: Room) => (tv ? me! : r.seatFor(me!, myDevices(me!)));
   const enter = (r: Room) => {
-    if (room === r) return;
+    const next = seatIn(r);
+    if (room === r && seat === next) return;
     room?.detach(client);
     room = r;
+    seat = next;
     live.room = r;
+    live.seat = next;
     r.attach(client);
   };
 
@@ -391,7 +411,7 @@ wss.on('connection', (ws: WebSocket, req) => {
       case 'takeSeat': {
         if (!room) throw new Error('Сначала открой комнату');
         if (typeof msg.pid !== 'string' || typeof msg.name !== 'string') throw new Error('Плохой запрос');
-        room.takeBotSeat(me, msg.pid, msg.name);
+        room.takeBotSeat(seat ?? me, msg.pid, msg.name);
         return;
       }
       case 'friends':
@@ -405,7 +425,7 @@ wss.on('connection', (ws: WebSocket, req) => {
       case 'invite': {
         if (typeof msg.id !== 'string' || msg.id.length > 64) throw new Error('Такого игрока нет');
         const r = room;
-        if (!r || !r.isSeated(me) || r.status === 'finished') throw new Error('Сначала сядь за стол');
+        if (!r || !r.isSeated(seat ?? me) || r.status === 'finished') throw new Error('Сначала сядь за стол');
         const my = findProfile(me);
         if (!my?.friends?.includes(msg.id)) throw new Error('Звать можно только друзей');
         const key = `${my.id}>${msg.id}`;
@@ -421,9 +441,11 @@ wss.on('connection', (ws: WebSocket, req) => {
       case 'feed': {
         // Идущие партии: сначала мои, потом где больше людей в сети
         const fr = new Set(findProfile(me)?.friends ?? []);
+        const who = me;
+        const devs = myDevices(who);
         const games = [...rooms.values()]
           .map((x) => {
-            const g = x.liveSummary(me);
+            const g = x.liveSummary(x.seatFor(who, devs));
             if (!g || !fr.size) return g;
             const names = [...x.seats.values()].filter((st) => !st.bot && x.isSeated(st.id) && fr.has(profileIdOf(st.id))).map((st) => st.name);
             return names.length ? { ...g, friends: names } : g;
@@ -461,6 +483,7 @@ wss.on('connection', (ws: WebSocket, req) => {
         const who = me;
         const url = bot.loginLink(who, (u) => {
           signInTelegram(who, u);
+          if (room) enter(room);
           send(profileMsg(who));
         });
         return send({ t: 'tgLink', url });
@@ -470,6 +493,7 @@ wss.on('connection', (ws: WebSocket, req) => {
         const u = verifyPortalTicket(String(msg.ticket ?? ''), PORTAL_SECRET);
         if (!u) throw new Error('Ссылка входа из AQL Portal устарела — открой игру из портала ещё раз');
         signInPortal(me, u);
+        if (room) enter(room); // вошёл уже в комнате — садимся на своё место
         const w = typeof msg.link === 'string' ? portalWaiting.get(msg.link) : undefined;
         if (w && msg.link) {
           portalWaiting.delete(msg.link);
@@ -486,7 +510,12 @@ wss.on('connection', (ws: WebSocket, req) => {
         for (const [k, v] of portalWaiting) if (v.exp < now || v.pid === me) portalWaiting.delete(k);
         if (portalWaiting.size > 5000) throw new Error('Сервер занят, попробуй позже');
         const code = randomBytes(12).toString('base64url');
-        portalWaiting.set(code, { pid: me, push: send, exp: now + PORTAL_WAIT_MS });
+        const who = me;
+        const push = (m: ServerMsg) => {
+          if (room && me === who) enter(room);
+          send(m);
+        };
+        portalWaiting.set(code, { pid: me, push, exp: now + PORTAL_WAIT_MS });
         return send({ t: 'portalWait', code });
       }
       case 'tgAuth': {
@@ -499,6 +528,7 @@ wss.on('connection', (ws: WebSocket, req) => {
               : null;
         if (!u || typeof u.id !== 'number') throw new Error('Telegram не подтвердил вход');
         signInTelegram(me, u);
+        if (room) enter(room);
         return send(profileMsg(me));
       }
       case 'create': {
@@ -528,47 +558,51 @@ wss.on('connection', (ws: WebSocket, req) => {
       case 'open': {
         const r = rooms.get(String(msg.pin).replace(/\D/g, ''));
         if (!r) throw Object.assign(new Error('Игра с таким PIN не найдена'), { fatal: true });
+        tv = !!msg.tv;
         return enter(r);
       }
       case 'join': {
         const r = rooms.get(String(msg.pin).replace(/\D/g, ''));
         if (!r) throw Object.assign(new Error('Игра с таким PIN не найдена'), { fatal: true });
-        r.join(me, String(msg.name ?? ''));
+        tv = false;
+        const who = seatIn(r);
+        r.join(who, String(msg.name ?? ''));
         // Сел со своим именем — профиль со случайным именем берёт его
-        const seat = r.seats.get(me);
-        if (seat) profileOf(me, seat.name);
+        const sat = r.seats.get(who) ?? r.seats.get(me);
+        if (sat) profileOf(me, sat.name);
         return enter(r);
       }
     }
 
     if (!room) throw new Error('Сначала открой комнату');
     const r = room;
+    const who = seat ?? me;
     switch (msg.t) {
       case 'color':
-        return r.setColor(me, msg.color);
+        return r.setColor(who, msg.color);
       case 'leaveLobby':
-        return r.leaveLobby(me);
+        return r.leaveLobby(who);
       case 'settings':
-        return r.updateSettings(me, msg.settings ?? {});
+        return r.updateSettings(who, msg.settings ?? {});
       case 'addBot':
-        return r.addBot(me, msg.level);
+        return r.addBot(who, msg.level);
       case 'kick':
-        return r.kick(me, msg.player, msg.level);
+        return r.kick(who, msg.player, msg.level);
       case 'start': {
-        const res = r.start(me);
+        const res = r.start(who);
         logEvent('start', me, { pin: r.pin, era: r.settings.lore, seats: r.seats.size, bots: [...r.seats.values()].filter((x) => x.bot).length, settings: r.settings }, ip);
         return res;
       }
       case 'act': {
-        const res = await r.act(me, msg.action, msg.dice);
+        const res = await r.act(who, msg.action, msg.dice);
         return send({ t: 'result', id: msg.id, ok: res.ok, ...(res.ok ? {} : { error: res.error }) });
       }
       case 'host': {
-        const res = await r.hostAction(me, msg.action);
+        const res = await r.hostAction(who, msg.action);
         return send({ t: 'result', id: msg.id, ok: res.ok, ...(res.ok ? {} : { error: res.error }) });
       }
       case 'react':
-        r.react(me, String(msg.emoji ?? ''), r.isSeated(me) ? undefined : findProfile(me)?.name);
+        r.react(who, String(msg.emoji ?? ''), r.isSeated(who) ? undefined : findProfile(me)?.name);
         return;
       case 'tableReview':
         // сначала дописываем хвост журнала: партия могла закончиться только что
@@ -576,22 +610,22 @@ wss.on('connection', (ws: WebSocket, req) => {
         return send({ t: 'tableReview', pin: r.pin, data: tableData(r.pin) });
       case 'plan': {
         // План из планировщика хода: только в файл лога (и только когда изменился); никому не уходит, ответа нет
-        const line = r.setPlan(me, msg.steps);
+        const line = r.setPlan(who, msg.steps);
         if (line) appendPlan(r, line);
         return;
       }
       case 'ban':
         if (typeof msg.player !== 'string') throw new Error('Плохой запрос');
-        return r.setBan(me, msg.player, !!msg.on);
+        return r.setBan(who, msg.player, !!msg.on);
       case 'pause':
-        return r.setPaused(me, !!msg.on);
+        return r.setPaused(who, !!msg.on);
       case 'undo': {
-        const res = await r.undo(me);
+        const res = await r.undo(who);
         if (!res.ok) send({ t: 'error', message: res.error ?? 'Отменить нельзя' });
         return;
       }
       case 'close':
-        r.close(me);
+        r.close(who);
         return drop(r.pin);
     }
   };

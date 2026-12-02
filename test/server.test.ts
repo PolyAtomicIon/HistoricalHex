@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
+import { signPortalTicket } from '../server/accounts';
 import type { ClientMsg, RoomView, ServerMsg } from '../src/proto';
 
 const PORT = 18790;
@@ -15,7 +16,7 @@ let server: ChildProcess;
 beforeAll(async () => {
   execSync('npm run -s build:server', { stdio: 'ignore' });
   server = spawn('node', ['dist-server/server.mjs'], {
-    env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, BOT_DELAY_MS: '1', BOT_REPLY_MS: '1', BOT_PACE_SCALE: '0' },
+    env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, PORTAL_LOGIN_SECRET: 'test-portal-secret', BOT_DELAY_MS: '1', BOT_REPLY_MS: '1', BOT_PACE_SCALE: '0' },
     stdio: 'pipe',
   });
   await new Promise<void>((ok) => server.stdout!.on('data', (d) => String(d).includes('server on') && ok()));
@@ -47,6 +48,64 @@ class TestClient {
 }
 
 describe('server', () => {
+  it('continues a paused game on another device of the same account', async () => {
+    const dev = async (secret: string, uid?: string) => {
+      const c = new TestClient();
+      await c.ready();
+      c.send({ t: 'hello', secret });
+      if (uid) {
+        c.send({ t: 'portalAuth', ticket: signPortalTicket({ uid, name: 'Тест', exp: Date.now() / 1000 + 100, jti: secret }, 'test-portal-secret') });
+        await c.until(() => c.msgs.some((m) => m.t === 'profile'));
+      }
+      return c;
+    };
+    const phone = await dev('seat-phone-0123456789', 'seat-u1');
+    phone.send({ t: 'create', settings: { dice: 'random' } });
+    await phone.until(() => !!phone.room);
+    const pin = phone.room!.pin;
+    phone.send({ t: 'join', pin, name: 'Тест' });
+    for (let i = 0; i < 2; i++) phone.send({ t: 'addBot', level: 'easy' });
+    await phone.until(() => phone.room!.lobby.length === 3);
+    phone.send({ t: 'start' });
+    await phone.until(() => phone.room?.status === 'playing');
+    phone.send({ t: 'pause', on: true });
+    await phone.until(() => !!phone.room?.paused);
+    const hand = JSON.stringify(phone.room!.private);
+    const me = phone.room!.me;
+
+    // Планшет: партия в списке «мои», открывается с моей рукой, пауза снимается
+    const pad = await dev('seat-pad-0123456789', 'seat-u1');
+    pad.send({ t: 'feed' });
+    await pad.until(() => pad.msgs.some((m) => m.t === 'feed'));
+    const feed = pad.msgs.find((m) => m.t === 'feed') as Extract<ServerMsg, { t: 'feed' }>;
+    expect(feed.live.find((g) => g.pin === pin)?.mine).toBe(true);
+    pad.send({ t: 'open', pin });
+    await pad.until(() => !!pad.room);
+    expect(pad.room!.me).toBe(me);
+    expect(pad.room!.isHost).toBe(true);
+    expect(JSON.stringify(pad.room!.private)).toBe(hand);
+    phone.ws.close();
+    pad.send({ t: 'pause', on: false });
+    await pad.until(() => !pad.room!.paused);
+
+    // Экран ТВ того же аккаунта, чужой аккаунт и гость — только зрители
+    const tv = await dev('seat-tv-0123456789ab', 'seat-u1');
+    tv.send({ t: 'open', pin, tv: true });
+    const other = await dev('seat-other-0123456789', 'seat-u2');
+    other.send({ t: 'open', pin });
+    const guest = await dev('seat-guest-0123456789');
+    guest.send({ t: 'open', pin });
+    for (const c of [tv, other, guest]) {
+      await c.until(() => !!c.room);
+      expect(c.room!.seated).toBe(false);
+      expect(c.room!.private).toBeUndefined();
+    }
+    // Гость вошёл в аккаунт прямо в комнате — сел на своё место
+    guest.send({ t: 'portalAuth', ticket: signPortalTicket({ uid: 'seat-u1', name: 'Тест', exp: Date.now() / 1000 + 100, jti: 'late' }, 'test-portal-secret') });
+    await guest.until(() => guest.room!.me === me && !!guest.room!.private);
+    for (const c of [pad, tv, other, guest]) c.ws.close();
+  }, 60_000);
+
   it('runs a full game with bots after the human leaves', async () => {
     const host = new TestClient();
     await host.ready();

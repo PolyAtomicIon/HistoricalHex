@@ -204,6 +204,15 @@ export class Room {
     return this.seats.has(pid) && !this.kicked.has(pid);
   }
 
+  /**
+   * Чьё место занимает это устройство: своё, а если его здесь нет — место другого устройства того же аккаунта
+   * (начал на телефоне, продолжил на планшете). Ведущий не за столом (общий экран) остаётся собой — чужую руку не показывает.
+   */
+  seatFor(me: PlayerId, devices: PlayerId[]): PlayerId {
+    if (this.seats.has(me) || this.kicked.has(me) || this.hostId === me) return me;
+    return devices.find((d) => this.isSeated(d)) ?? devices.find((d) => this.kicked.has(d)) ?? me;
+  }
+
   /** Сколько разных зрителей подключено (не за столом). */
   get watchers(): number {
     return new Set([...this.clients].filter((c) => !this.isSeated(c.me)).map((c) => c.me)).size;

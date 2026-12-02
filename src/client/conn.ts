@@ -43,6 +43,9 @@ function secret(): string {
   return s;
 }
 
+/** Экран ТВ (?tv) открывает комнату зрителем, даже если вошёл в тот же аккаунт. */
+const openMsg = (pin: string): ClientMsg => ({ t: 'open', pin, ...(new URLSearchParams(location.search).has('tv') ? { tv: true } : {}) });
+
 export function wsUrl(): string {
   const env = import.meta.env.VITE_WS_URL as string | undefined;
   if (env) return env;
@@ -223,11 +226,11 @@ class Connection {
         return this.patch({ profile: { profile: m.profile, leaders: m.leaders, tgBot: m.tgBot, portal: m.portal, friends: m.friends } });
       case 'created':
         safeSet(PIN_KEY, m.pin);
-        this.resume = { t: 'open', pin: m.pin };
+        this.resume = openMsg(m.pin);
         return;
       case 'room':
         safeSet(PIN_KEY, m.room.pin);
-        this.resume = { t: 'open', pin: m.room.pin };
+        this.resume = openMsg(m.room.pin);
         return this.patch({ room: m.room, clockSkew: m.room.serverNow - Date.now(), fatal: undefined });
       case 'events':
         for (const l of this.eventSubs) l(m.events, m.diceSource);
@@ -315,7 +318,7 @@ class Connection {
   }
   open(pin: string): void {
     this.patch({ fatal: undefined });
-    this.resume = { t: 'open', pin };
+    this.resume = openMsg(pin);
     this.send(this.resume);
   }
   join(pin: string, name: string): void {

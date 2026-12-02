@@ -100,7 +100,7 @@ export type ClientMsg =
   | { t: 'hello'; secret: string }
   | { t: 'create'; settings?: Partial<RoomSettings> }
   /** Подписаться на комнату (телефон игрока или экран-телевизор). */
-  | { t: 'open'; pin: string }
+  | { t: 'open'; pin: string; /** Экран ТВ — только зритель. */ tv?: boolean }
   | { t: 'join'; pin: string; name: string }
   | { t: 'color'; color: PlayerColor }
   | { t: 'leaveLobby' }
