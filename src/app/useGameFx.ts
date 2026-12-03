@@ -357,6 +357,9 @@ export function useGameFx(pub: PublicState | undefined, pack: LorePack, me?: Pla
             sfx.play('chime');
             say(narrate(p, 'tradeCompleted', { player: name(e.from), victim: name(e.to) }), e.from);
             break;
+          case 'tradeCancelled':
+            if (e.refused && isMe(e.player)) say(L('На обмен никто не согласился', 'Айырбасқа ешкім келіспеді', 'Nobody agreed to the trade'), e.player);
+            break;
           case 'bankTrade': {
             sfx.play('coin');
             const ratio = e.giveCount / Math.max(1, e.receiveCount);

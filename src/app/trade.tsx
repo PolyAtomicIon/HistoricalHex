@@ -1,7 +1,7 @@
 // Обмен: свой (с игроками и банком) и входящие предложения от активного игрока.
 // Своя рука всегда видна сверху; условия — иконками, а не словами.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { conn } from '../client/conn';
 import { tableHarvest } from './income';
 import type { Action, PrivateView, PublicState, Resource, ResourceMap } from '../engine';
@@ -18,7 +18,7 @@ import { setAutoTrade, useAutoTrade } from './prefs';
 type Send = (a: Action) => Promise<void>;
 
 /** Обмен на одном экране: что отдаю, что хочу — и две кнопки: игрокам или банку. */
-export function TradeSheet({ pub, priv, me, send, busy, bans = [], need, done }: { pub: PublicState; priv: PrivateView; me: string; send: Send; busy: boolean; bans?: string[]; /** Чего не хватает — сразу в «хочу». */ need?: Partial<ResourceMap>; /** Предложение ушло — закрыть окно: ответы видны над картами. */ done?: () => void }) {
+export function TradeSheet({ pub, priv, me, send, busy, bans = [], need }: { pub: PublicState; priv: PrivateView; me: string; send: Send; busy: boolean; bans?: string[]; /** Чего не хватает — сразу в «хочу». */ need?: Partial<ResourceMap> }) {
   const opponents = pub.order.filter((id) => id !== me && !pub.players[id].kicked);
   // Кому предложить: по умолчанию всем, кроме тех, с кем ты не торгуешь
   const [to, setTo] = useState<string[]>(() => opponents.filter((id) => !bans.includes(id)));
@@ -52,8 +52,37 @@ export function TradeSheet({ pub, priv, me, send, busy, bans = [], need, done }:
   const can = (r: Resource) => r !== bankWant && hand[r] >= ratios[r];
   const bankGive = !bankWant ? undefined : given.length === 1 ? (can(given[0]) ? given[0] : undefined) : given.length ? undefined : RESOURCES.filter(can).sort((a, b) => ratios[a] - ratios[b] || hand[b] - hand[a])[0];
 
+  // Такое же предложение уже висит — второй раз не отправить
+  const sent = valid && mine.some((t) => sameTerms(t.give, give) && sameTerms(t.want, want) && (t.to ?? opponents).length === to.length && to.every((id) => (t.to ?? opponents).includes(id)));
+  const scroll = useRef<HTMLDivElement>(null);
+  // Карты на руке изменились (обмен состоялся) — выбор с чистого листа
+  const handKey = RESOURCES.map((r) => hand[r]).join(',');
+  const seen = useRef(handKey);
+  useEffect(() => {
+    if (seen.current === handKey) return;
+    seen.current = handKey;
+    setGive(emptyResources());
+    setWant(emptyResources());
+  }, [handKey]);
+  // Отказались все — предложение исчезло; на пару секунд говорим почему
+  const [refused, setRefused] = useState(false);
+  useEffect(() => conn.onEvents((events) => {
+    if (events.some((e) => e.type === 'tradeCancelled' && e.refused && e.player === me)) setRefused(true);
+  }), [me]);
+  useEffect(() => {
+    if (!refused) return;
+    const t = setTimeout(() => setRefused(false), 4000);
+    return () => clearTimeout(t);
+  }, [refused]);
+  const note = refused
+    ? L('Никто не согласился — попробуй другие условия', 'Ешкім келіспеді — басқа шарт ұсын', 'Nobody agreed. Try different terms')
+    : free && (given.length > 0) !== (wanted.length > 0)
+      ? L('Пустая сторона значит «что угодно»', 'Бос жақ «кез келген» дегенді білдіреді', 'An empty side means "anything"')
+      : '';
+
   return (
-    <div className="trade-sheet stack">
+    <div className="trade-sheet">
+      <div className="tp-scroll" ref={scroll}>
       {mine.length > 0 && <MyOffers pub={pub} priv={priv} me={me} send={send} busy={busy} bans={bans} mine={mine} />}
       <TradeGrid
         give={give}
@@ -89,6 +118,12 @@ export function TradeSheet({ pub, priv, me, send, busy, bans = [], need, done }:
           </div>
         </div>
       )}
+      <button className="tp-auto" aria-pressed={auto} onClick={() => setAutoTrade(!auto)}>
+        <span className={`switch ${auto ? 'on' : ''}`} aria-hidden />
+        <span>{auto ? L('Менять сразу с первым согласным', 'Бірінші келіскенмен бірден айырбастау', 'Trade at once with the first yes') : L('Я сам выберу, с кем меняться', 'Кіммен айырбастайтынымды өзім таңдаймын', 'I pick who to trade with')}</span>
+      </button>
+      </div>
+      <div className="tp-foot">
       <div className="tp-to" data-drawer-no-drag role="group" aria-label={L('Кому предложить', 'Кімге ұсыну', 'Offer to')}>
         {opponents.map((id) => {
           const on = to.includes(id);
@@ -117,23 +152,20 @@ export function TradeSheet({ pub, priv, me, send, busy, bans = [], need, done }:
           );
         })}
       </div>
-      <div className="tp-foot">
-        <button className="tp-auto" aria-pressed={auto} onClick={() => setAutoTrade(!auto)}>
-          <span className={`switch ${auto ? 'on' : ''}`} aria-hidden />
-          <span>{auto ? L('Менять сразу с первым согласным', 'Бірінші келіскенмен бірден айырбастау', 'Trade at once with the first yes') : L('Я сам выберу, с кем меняться', 'Кіммен айырбастайтынымды өзім таңдаймын', 'I pick who to trade with')}</span>
-        </button>
         {canUndoBank(pub, priv) && <UndoBank pub={pub} busy={busy} send={send} className="btn wide" />}
+        {note && <p className="faint small center" role="status">{note}</p>}
         <div className="tp-go">
           <button
             className="btn primary big"
-            disabled={!valid || busy}
+            disabled={!valid || busy || sent}
             onClick={async () => {
+              setRefused(false);
               await send({ type: 'offerTrade', give, want, ...(all ? {} : { to }) });
-              done?.();
+              scroll.current?.scrollTo({ top: 0, behavior: 'smooth' });
             }}
           >
             <Icon name="users" size={20} />
-            {to.length === 0 ? L('Выбери, кому', 'Кімге екенін таңда', 'Choose who') : all ? L('Игрокам', 'Ойыншыларға', 'To players') : to.length === 1 ? name(to[0]) : L('Игрокам: {n}', 'Ойыншыларға: {n}', 'Players: {n}', { n: to.length })}
+            {sent ? L('Ждём ответа', 'Жауап күтеміз', 'Waiting') : to.length === 0 ? L('Выбери, кому', 'Кімге екенін таңда', 'Choose who') : all ? L('Игрокам', 'Ойыншыларға', 'To players') : to.length === 1 ? name(to[0]) : L('Игрокам: {n}', 'Ойыншыларға: {n}', 'Players: {n}', { n: to.length })}
           </button>
           <button
             className="btn big"
@@ -154,13 +186,6 @@ export function TradeSheet({ pub, priv, me, send, busy, bans = [], need, done }:
             )}
           </button>
         </div>
-        <p className="faint small center">
-          {free && (given.length > 0) !== (wanted.length > 0)
-            ? L('Пустая сторона значит «что угодно»', 'Бос жақ «кез келген» дегенді білдіреді', 'An empty side means "anything"')
-            : bankWant && !bankGive
-              ? L('Банку не хватает одинаковых карт', 'Банкке бірдей карталар жетпейді', 'Not enough matching cards for the bank')
-              : L('Нажми на карты, которые отдаёшь и хочешь', 'Беретін және алатын карталарды бас', 'Tap the cards you give and want')}
-        </p>
       </div>
     </div>
   );

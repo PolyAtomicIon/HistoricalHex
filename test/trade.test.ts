@@ -37,6 +37,18 @@ describe('обмен с банком', () => {
 });
 
 describe('обмен между игроками', () => {
+  it('отказались все — предложение закрывается само; пока думает хоть один — висит', () => {
+    let s = mainPhase(newGame(3));
+    setHand(s, 'a', { brick: 1 });
+    s = act(s, 'a', { type: 'offerTrade', give: R({ brick: 1 }), want: R({ ore: 1 }) });
+    const id = s.trade!.id;
+    s = act(s, 'b', { type: 'respondTrade', tradeId: id, kind: 'decline' });
+    expect(s.trades).toHaveLength(1);
+    s = act(s, 'c', { type: 'respondTrade', tradeId: id, kind: 'decline' });
+    expect(s.trades).toHaveLength(0);
+    expect(s.trade).toBeUndefined();
+  });
+
   it('предложение → согласие → подтверждение', () => {
     let s = mainPhase(newGame(3));
     setHand(s, 'a', { brick: 2 });

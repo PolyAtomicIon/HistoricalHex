@@ -404,6 +404,14 @@ const HANDLERS: Handlers = {
     trade.responses[actor] = response;
     syncTrade(s);
     c.events.push({ type: 'tradeResponded', player: actor, tradeId: trade.id, kind: response.kind });
+    // Отказались все, кому предлагали, — предложение закрывается само
+    const asked = trade.to ?? s.order.filter((p) => p !== currentPlayerId(s));
+    if (asked.every((p) => trade.responses[p]?.kind === 'decline')) {
+      s.trades = (s.trades ?? []).filter((t) => t.id !== trade.id);
+      syncTrade(s);
+      c.events.push({ type: 'tradeCancelled', player: currentPlayerId(s), refused: { tradeId: trade.id, give: trade.give, want: trade.want } });
+      return;
+    }
     if (response.kind === 'accept' && trade.auto && hasResources(s.players[currentPlayerId(s)].resources, trade.give)) finishTrade(c, trade, actor, trade);
   },
 

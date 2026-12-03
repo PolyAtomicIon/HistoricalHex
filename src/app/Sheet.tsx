@@ -15,6 +15,7 @@ export function Sheet({
   children,
   dismissible = true,
   right,
+  bodyClass = '',
 }: {
   open: boolean;
   onClose: () => void;
@@ -24,12 +25,14 @@ export function Sheet({
   /** false — шторку нельзя смахнуть (например, обязательный сброс карт). */
   dismissible?: boolean;
   right?: ReactNode;
+  /** pinned — прокручивается не всё окно, а .tp-scroll внутри него; низ закреплён. */
+  bodyClass?: string;
 }) {
   const { lite } = useLite();
   const bodyRef = useRef<HTMLDivElement>(null);
   // в лёгком режиме жеста «язычка» нет — тянуть можно за всю шторку (и заголовок, и содержимое)
   useDragToClose(bodyRef, onClose, open && dismissible, lite);
-  if (lite) return <LiteSheet {...{ open, onClose, title, description, children, dismissible, right, bodyRef }} />;
+  if (lite) return <LiteSheet {...{ open, onClose, title, description, children, dismissible, right, bodyClass, bodyRef }} />;
   return (
     <Drawer
       open={open}
@@ -47,7 +50,7 @@ export function Sheet({
           {right}
         </div>
         {description && <DrawerDescription className="sheet-desc">{description}</DrawerDescription>}
-        <div className="sheet-body" ref={bodyRef}>
+        <div className={`sheet-body ${bodyClass}`} ref={bodyRef}>
           {children}
         </div>
       </DrawerContent>
@@ -64,6 +67,7 @@ function LiteSheet({
   children,
   dismissible,
   right,
+  bodyClass,
   bodyRef,
 }: {
   open: boolean;
@@ -73,6 +77,7 @@ function LiteSheet({
   children: ReactNode;
   dismissible: boolean;
   right?: ReactNode;
+  bodyClass: string;
   bodyRef: React.RefObject<HTMLDivElement | null>;
 }) {
   useEffect(() => {
@@ -96,7 +101,7 @@ function LiteSheet({
           )}
         </div>
         {description && <p className="sheet-desc">{description}</p>}
-        <div className="sheet-body" ref={bodyRef}>
+        <div className={`sheet-body ${bodyClass}`} ref={bodyRef}>
           {children}
         </div>
       </div>
@@ -132,10 +137,11 @@ function useDragToClose(ref: React.RefObject<HTMLDivElement | null>, onClose: ()
       let dragging = false;
       let prev = '';
       const target: HTMLElement = whole ? sheet : body;
+      const top = () => (body.querySelector('.tp-scroll') ?? body).scrollTop;
       const start = (e: TouchEvent) => {
         if (e.touches.length !== 1) return;
         // за заголовок тянуть можно всегда, за содержимое — только когда оно прокручено до верха
-        armed = !body.contains(e.target as Node) || body.scrollTop <= 0;
+        armed = !body.contains(e.target as Node) || top() <= 0;
         dragging = false;
         dy = 0;
         y0 = e.touches[0].clientY;
@@ -149,7 +155,7 @@ function useDragToClose(ref: React.RefObject<HTMLDivElement | null>, onClose: ()
             armed = false; // повёл вверх — это прокрутка
             return;
           }
-          if (d < 8 || (body.contains(e.target as Node) && body.scrollTop > 0)) return;
+          if (d < 8 || (body.contains(e.target as Node) && top() > 0)) return;
           dragging = true;
           prev = sheet.style.transform;
         }

@@ -22,7 +22,7 @@ export type GameEvent =
   | { type: 'tradeOffered'; player: PlayerId; tradeId: number; give: ResourceMap; want: ResourceMap; to?: PlayerId[] }
   | { type: 'tradeResponded'; player: PlayerId; tradeId: number; kind: 'accept' | 'decline' | 'counter' }
   | { type: 'tradeCompleted'; from: PlayerId; to: PlayerId; give: ResourceMap; want: ResourceMap }
-  | { type: 'tradeCancelled'; player: PlayerId }
+  | { type: 'tradeCancelled'; player: PlayerId; /** Отказались все — предложение снято само. */ refused?: { tradeId: number; give: ResourceMap; want: ResourceMap } }
   | { type: 'longestRoad'; player?: PlayerId; length: number }
   | { type: 'largestArmy'; player: PlayerId; knights: number }
   | { type: 'turnStarted'; player: PlayerId; turn: number }

@@ -185,6 +185,7 @@ export function eventText(e: GameEvent, name: Names): string | null {
     case 'tradeCompleted':
       return L('{a} и {b} меняются: {x} ⇄ {y}', '{a} мен {b} айырбастайды: {x} ⇄ {y}', '{a} and {b} trade: {x} ⇄ {y}', { a: name(e.from), b: name(e.to), x: resourcesText(e.give), y: resourcesText(e.want) });
     case 'tradeCancelled':
+      if (e.refused) return L('{p}: на обмен никто не согласился', '{p}: айырбасқа ешкім келіспеді', '{p}: nobody agreed to the trade', { p: name(e.player) });
       return L('{p} отменяет обмен', '{p} айырбасты болдырмайды', '{p} cancels the trade', { p: name(e.player) });
     case 'longestRoad':
       return e.player
