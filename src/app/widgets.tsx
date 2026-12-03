@@ -91,6 +91,7 @@ export function TradeGrid({
   wantLabel = L('Хочу', 'Қалаймын', 'I want'),
   free,
   ratios,
+  flip,
 }: {
   give: ResourceMap;
   want: ResourceMap;
@@ -102,6 +103,8 @@ export function TradeGrid({
   free?: boolean;
   /** Курс банка — подписью под картой. */
   ratios?: Record<Resource, number>;
+  /** «Хочу» сверху, «отдаю» снизу. */
+  flip?: boolean;
 }) {
   const row = (side: 'give' | 'want', label: string, map: ResourceMap) => (
     <div className={`tp-side ${side}`} role="group" aria-label={label}>
@@ -144,8 +147,9 @@ export function TradeGrid({
   );
   return (
     <div className="tp">
-      {row('give', giveLabel, give)}
+      {!flip && row('give', giveLabel, give)}
       {row('want', wantLabel, want)}
+      {flip && row('give', giveLabel, give)}
     </div>
   );
 }

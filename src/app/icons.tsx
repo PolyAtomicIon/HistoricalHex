@@ -6,6 +6,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
   ArrowDownUp,
+  SlidersHorizontal,
   ChevronDown,
   ChevronUp,
   ChartNoAxesColumn,
@@ -83,6 +84,7 @@ export type IconName =
   | 'play'
   | 'up'
   | 'sort'
+  | 'sliders'
   | 'down'
   | 'less'
   | 'feather'
@@ -128,6 +130,7 @@ const L: Record<IconName, LucideIcon> = {
   play: Play,
   up: ArrowUp,
   sort: ArrowDownUp,
+  sliders: SlidersHorizontal,
   down: ChevronDown,
   less: ChevronUp,
   feather: Pencil,

@@ -13,15 +13,18 @@ import { STEP_ICON, STEP_LABEL, counterIdeas, incomingTradeHint, quickTrades } f
 import { Icon } from './icons';
 import { PLAYER_HEX } from '../ui/theme';
 import { L } from '../i18n/l';
-import { setAutoTrade, useAutoTrade } from './prefs';
+import { TRADE_LOOK_DEFAULT, setAutoTrade, setTradeLook, useAutoTrade, useTradeLook, type TradeLook } from './prefs';
 
 type Send = (a: Action) => Promise<void>;
 
 /** Обмен на одном экране: что отдаю, что хочу — и две кнопки: игрокам или банку. */
-export function TradeSheet({ pub, priv, me, send, busy, bans = [], need }: { pub: PublicState; priv: PrivateView; me: string; send: Send; busy: boolean; bans?: string[]; /** Чего не хватает — сразу в «хочу». */ need?: Partial<ResourceMap> }) {
+export function TradeSheet({ pub, priv, me, send, busy, bans = [], need, setup, setupDone, close }: { pub: PublicState; priv: PrivateView; me: string; send: Send; busy: boolean; bans?: string[]; /** Чего не хватает — сразу в «хочу». */ need?: Partial<ResourceMap>; /** Открыты настройки окна. */ setup?: boolean; setupDone: () => void; /** Закрыть окно. */ close: () => void }) {
   const opponents = pub.order.filter((id) => id !== me && !pub.players[id].kicked);
   // Кому предложить: по умолчанию всем, кроме тех, с кем ты не торгуешь
-  const [to, setTo] = useState<string[]>(() => opponents.filter((id) => !bans.includes(id)));
+  const look = useTradeLook();
+  const everyone = opponents.filter((id) => !bans.includes(id));
+  const [picked, setTo] = useState<string[]>(everyone);
+  const to = look.who ? picked : everyone;
   const [give, setGive] = useState<ResourceMap>(emptyResources());
   const [want, setWant] = useState<ResourceMap>(() => ({ ...emptyResources(), ...need }));
   const auto = useAutoTrade();
@@ -45,7 +48,7 @@ export function TradeSheet({ pub, priv, me, send, busy, bans = [], need }: { pub
   const filled = given.length > 0 && wanted.length > 0;
   const valid = (filled || (free && given.length + wanted.length > 0)) && to.length > 0;
   const all = to.length === opponents.length;
-  const quick = quickTrades(hand); // всегда на месте: окно не прыгает под пальцем
+  const quick = look.quick ? quickTrades(hand) : [];
 
   // Банк: одна карта за курс. Что отдать — выбранное, а если не выбрано, то, чего больше всего
   const bankWant = wanted.length === 1 && want[wanted[0]] === 1 && pub.bank[wanted[0]] > 0 ? wanted[0] : undefined;
@@ -64,11 +67,11 @@ export function TradeSheet({ pub, priv, me, send, busy, bans = [], need }: { pub
     setGive(emptyResources());
     setWant(emptyResources());
   }, [handKey]);
-  // Кто-то согласился — показать его ответ, если он за краем
-  const yes = mine.reduce((n, t) => n + Object.values(t.responses ?? {}).filter((r) => r.kind !== 'decline').length, 0);
+  // Появилось предложение или ответ — полоска снова с начала, там самое важное
+  const answers = mine.map((t) => `${t.id}:${Object.values(t.responses ?? {}).filter((r) => r.kind !== 'decline').length}`).join();
   useEffect(() => {
-    if (yes) scroll.current?.querySelector('.ans')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [yes]);
+    if (scroll.current) scroll.current.scrollLeft = 0;
+  }, [answers]);
   // Отказались все — предложение исчезло; на пару секунд говорим почему
   const [refused, setRefused] = useState(false);
   useEffect(() => conn.onEvents((events) => {
@@ -85,10 +88,72 @@ export function TradeSheet({ pub, priv, me, send, busy, bans = [], need }: { pub
       ? L('Пустая сторона значит «что угодно»', 'Бос жақ «кез келген» дегенді білдіреді', 'An empty side means "anything"')
       : '';
 
+  const name1 = (ids: string[]) => ids.map(name).join(', ');
+  const undo = canUndoBank(pub, priv);
+  const offers = [...mine].reverse();
+  const title =
+    note ||
+    (offers.some((t) => Object.entries(t.responses ?? {}).some(([id, r]) => r.kind !== 'decline' && !bans.includes(id)))
+      ? L('Тебе ответили', 'Саған жауап берді', 'You got an answer')
+      : mine.length
+      ? L('Твои предложения', 'Сенің ұсыныстарың', 'Your offers')
+      : quick.length
+        ? L('Один обмен — и хватит на постройку:', 'Бір айырбас — құрылысқа жетеді:', 'One trade away from building:')
+        : undo
+          ? L('Последний обмен', 'Соңғы айырбас', 'Last trade')
+          : L('Предложения', 'Ұсыныстар', 'Offers'));
+
   return (
-    <div className="trade-sheet">
-      <div className="tp-scroll" ref={scroll}>
+    <div className={`trade-sheet size-${look.size} ${look.main === 'right' ? 'main-right' : ''}`}>
+      {setup && <TradeSetup auto={auto} done={setupDone} />}
+      <div className="tp-scroll">
+      {/* Полоска постоянной высоты: предложения, ответы, готовые обмены. Карты и кнопки под ней не сдвигаются */}
+      <div className="tp-slot">
+        <small role="status">{title}</small>
+        <div className="tp-strip" ref={scroll} data-drawer-no-drag>
+          {offers.flatMap((t) => Object.keys(t.responses ?? {}).filter((id) => t.responses[id].kind !== 'decline' && !bans.includes(id)).sort((a, b) => Number(t.responses[a].kind === 'counter') - Number(t.responses[b].kind === 'counter')).map((id) => <AnswerRow key={`${t.id}-${id}`} pub={pub} priv={priv} t={t} id={id} busy={busy} send={send} />))}
+          {offers.map((t) => {
+            const asked = pub.order.filter((id) => id !== me && (!t.to || t.to.includes(id)) && !bans.includes(id));
+            const wait = asked.filter((id) => !t.responses?.[id]);
+            const no = asked.filter((id) => t.responses?.[id]?.kind === 'decline');
+            return (
+              <div key={t.id} className="tp-offer">
+                <span className="tp-offer-t">
+                  <ResChips value={t.give} empty={L('что угодно', 'кез келген', 'anything')} />
+                  <Icon name="next" size={14} />
+                  <ResChips value={t.want} empty={L('что угодно', 'кез келген', 'anything')} />
+                </span>
+                <small>{wait.length ? `${L('думают', 'ойланып жатыр', 'thinking')}: ${name1(wait)}` : no.length ? `${L('отказ', 'бас тартты', 'declined')}: ${name1(no)}` : L('все согласны', 'бәрі келіседі', 'everyone agrees')}</small>
+                <button className="offer-x" disabled={busy} onClick={() => send({ type: 'cancelTrade', tradeId: t.id })} aria-label={L('Отменить предложение', 'Ұсынысты болдырмау', 'Cancel offer')}>
+                  <Icon name="close" size={16} />
+                </button>
+              </div>
+            );
+          })}
+          {undo && <UndoBank pub={pub} busy={busy} send={send} className="btn tp-undo" />}
+          {quick.map((q) => (
+            <button
+              key={q.goal}
+              className="tp-q"
+              aria-pressed={sum(give) === 1 && sum(want) === 1 && give[q.give] === 1 && want[q.want] === 1}
+              onClick={() => {
+                setGive({ ...emptyResources(), [q.give]: 1 });
+                setWant({ ...emptyResources(), [q.want]: 1 });
+              }}
+            >
+              <span>
+                <ResIcon r={q.give} size={22} /> <Icon name="next" size={13} /> <ResIcon r={q.want} size={22} />
+              </span>
+              <b>
+                <Icon name={STEP_ICON[q.goal]} size={14} /> {q.goal === 'devCard' ? L('Карта', 'Карта', 'Card') : STEP_LABEL[q.goal]}
+              </b>
+            </button>
+          ))}
+          {!offers.length && !undo && !quick.length && <p className="tp-empty">{L('Здесь появятся твои предложения и ответы игроков', 'Мұнда ұсыныстарың мен ойыншылардың жауаптары шығады', 'Your offers and the answers will show here')}</p>}
+        </div>
+      </div>
       <TradeGrid
+        flip={look.low === 'give'}
         give={give}
         want={want}
         hand={hand}
@@ -98,41 +163,13 @@ export function TradeSheet({ pub, priv, me, send, busy, bans = [], need }: { pub
           setWant(w);
         }}
       />
-      {quick.length > 0 && (
-        <div className="tp-quick" role="group" aria-label={L('Готовые обмены', 'Дайын айырбастар', 'Ready trades')}>
-          <small>{L('Один обмен — и хватит на постройку:', 'Бір айырбас — құрылысқа жетеді:', 'One trade away from building:')}</small>
-          <div style={{ gridTemplateColumns: `repeat(${quick.length}, minmax(0, 1fr))` }}>
-            {quick.map((q) => (
-              <button
-                key={q.goal}
-                aria-pressed={sum(give) === 1 && sum(want) === 1 && give[q.give] === 1 && want[q.want] === 1}
-                onClick={() => {
-                  setGive({ ...emptyResources(), [q.give]: 1 });
-                  setWant({ ...emptyResources(), [q.want]: 1 });
-                }}
-              >
-                <span>
-                  <ResIcon r={q.give} size={22} /> <Icon name="next" size={13} /> <ResIcon r={q.want} size={22} />
-                </span>
-                <b>
-                  <Icon name={STEP_ICON[q.goal]} size={14} /> {q.goal === 'devCard' ? L('Карта', 'Карта', 'Card') : STEP_LABEL[q.goal]}
-                </b>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
       <button className="tp-auto" aria-pressed={auto} onClick={() => setAutoTrade(!auto)}>
         <span className={`switch ${auto ? 'on' : ''}`} aria-hidden />
         <span>{auto ? L('Менять сразу с первым согласным', 'Бірінші келіскенмен бірден айырбастау', 'Trade at once with the first yes') : L('Я сам выберу, с кем меняться', 'Кіммен айырбастайтынымды өзім таңдаймын', 'I pick who to trade with')}</span>
       </button>
-      {/* Всё, что появляется и исчезает, — под картами: карты и кнопки не сдвигаются */}
-      {note && <p className="faint small center" role="status">{note}</p>}
-      {mine.length > 0 && <MyOffers pub={pub} priv={priv} me={me} send={send} busy={busy} bans={bans} mine={mine} />}
-      {canUndoBank(pub, priv) && <UndoBank pub={pub} busy={busy} send={send} className="btn wide" />}
       </div>
       <div className="tp-foot">
-      <div className="tp-to" data-drawer-no-drag role="group" aria-label={L('Кому предложить', 'Кімге ұсыну', 'Offer to')}>
+      {look.who && <div className="tp-to" data-drawer-no-drag role="group" aria-label={L('Кому предложить', 'Кімге ұсыну', 'Offer to')}>
         {opponents.map((id) => {
           const on = to.includes(id);
           const banned = bans.includes(id);
@@ -159,7 +196,7 @@ export function TradeSheet({ pub, priv, me, send, busy, bans = [], need }: { pub
             </button>
           );
         })}
-      </div>
+      </div>}
         <div className="tp-go">
           <button
             className="btn primary big"
@@ -167,10 +204,11 @@ export function TradeSheet({ pub, priv, me, send, busy, bans = [], need }: { pub
             onClick={async () => {
               setRefused(false);
               await send({ type: 'offerTrade', give, want, ...(all ? {} : { to }) });
+              if (look.close) close();
             }}
           >
             <Icon name="users" size={20} />
-            {sent ? L('Ждём ответа', 'Жауап күтеміз', 'Waiting') : to.length === 0 ? L('Выбери, кому', 'Кімге екенін таңда', 'Choose who') : all ? L('Игрокам', 'Ойыншыларға', 'To players') : to.length === 1 ? name(to[0]) : L('Игрокам: {n}', 'Ойыншыларға: {n}', 'Players: {n}', { n: to.length })}
+            {sent ? L('Ждём ответа', 'Жауап күтеміз', 'Waiting') : !look.who ? L('Игрокам', 'Ойыншыларға', 'To players') : to.length === 0 ? L('Выбери, кому', 'Кімге екенін таңда', 'Choose who') : all ? L('Игрокам', 'Ойыншыларға', 'To players') : to.length === 1 ? name(to[0]) : L('Игрокам: {n}', 'Ойыншыларға: {n}', 'Players: {n}', { n: to.length })}
           </button>
           <button
             className="btn big"
@@ -304,37 +342,59 @@ export { RESOURCE_NAME };
 
 type Offer = NonNullable<PublicState['trade']>;
 
-/** Мои предложения и ответы: у каждого ответа — имя игрока, его условия и своя кнопка. */
-function MyOffers({ pub, priv, me, send, busy, bans, mine }: { pub: PublicState; priv: PrivateView; me: string; send: Send; busy: boolean; bans: string[]; mine: Offer[] }) {
-  const name = namesFrom(pub);
+/** Настройки окна обмена: у каждого своя рука и свои привычки. Хранятся на устройстве. */
+function TradeSetup({ auto, done }: { auto: boolean; done: () => void }) {
+  const look = useTradeLook();
+  const seg = <K extends keyof TradeLook>(key: K, label: string, opts: [TradeLook[K], string][]) => (
+    <div className="ts-row">
+      <span>{label}</span>
+      <div className="seg" role="group" aria-label={label}>
+        {opts.map(([v, t]) => (
+          <button key={t} aria-pressed={look[key] === v} onClick={() => setTradeLook({ [key]: v } as Partial<TradeLook>)}>
+            {t}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+  const flag = (label: string, on: boolean, set: (v: boolean) => void) => (
+    <button className="ts-flag" role="switch" aria-checked={on} onClick={() => set(!on)}>
+      <span>{label}</span>
+      <span className={`switch ${on ? 'on' : ''}`} aria-hidden />
+    </button>
+  );
   return (
-    <div className="my-offers">
-      {[...mine].reverse().map((t) => {
-        const asked = pub.order.filter((id) => id !== me && (!t.to || t.to.includes(id)) && !bans.includes(id));
-        const yes = asked.filter((id) => ['accept', 'counter'].includes(t.responses?.[id]?.kind ?? ''));
-        const no = asked.filter((id) => t.responses?.[id]?.kind === 'decline');
-        const wait = asked.filter((id) => !t.responses?.[id]);
-        return (
-          <div key={t.id} className="offer-card">
-            <div className="offer-head">
-              <ResChips value={t.give} empty={L('что угодно', 'кез келген', 'anything')} />
-              <Icon name="next" size={16} className="tc-arrow" />
-              <ResChips value={t.want} empty={L('что угодно', 'кез келген', 'anything')} />
-              <button className="offer-x" disabled={busy} onClick={() => send({ type: 'cancelTrade', tradeId: t.id })} aria-label={L('Отменить предложение', 'Ұсынысты болдырмау', 'Cancel offer')}>
-                <Icon name="close" size={16} />
-              </button>
-            </div>
-            {yes.map((id) => (
-              <AnswerRow key={id} pub={pub} priv={priv} t={t} id={id} busy={busy} send={send} />
-            ))}
-            {(no.length > 0 || wait.length > 0) && (
-              <small className="offer-rest">
-                {[wait.length && `${L('думают', 'ойланып жатыр', 'thinking')}: ${wait.map(name).join(', ')}`, no.length && `${L('отказ', 'бас тартты', 'declined')}: ${no.map(name).join(', ')}`].filter(Boolean).join(' · ')}
-              </small>
-            )}
-          </div>
-        );
-      })}
+    <div className="tp-setup">
+      <div className="ts-list">
+        {seg('size', L('Размер карт', 'Карта өлшемі', 'Card size'), [
+          ['small', L('Мелкие', 'Кіші', 'Small')],
+          ['normal', L('Обычные', 'Қалыпты', 'Normal')],
+          ['big', L('Крупные', 'Үлкен', 'Big')],
+        ])}
+        {seg('low', L('Ближе к пальцу', 'Саусаққа жақын', 'Closer to the thumb'), [
+          ['want', L('Хочу', 'Қалаймын', 'I want')],
+          ['give', L('Отдаю', 'Беремін', 'I give')],
+        ])}
+        {seg('main', L('Кнопка «Игрокам»', '«Ойыншыларға» түймесі', '"To players" button'), [
+          ['left', L('Слева', 'Сол жақта', 'Left')],
+          ['right', L('Справа', 'Оң жақта', 'Right')],
+        ])}
+        {seg('close', L('После предложения', 'Ұсыныстан кейін', 'After an offer'), [
+          [false, L('Остаться', 'Қалу', 'Stay')],
+          [true, L('Закрыть', 'Жабу', 'Close')],
+        ])}
+        {flag(L('Готовые обмены', 'Дайын айырбастар', 'Ready trades'), look.quick, (v) => setTradeLook({ quick: v }))}
+        {flag(L('Выбирать, кому предложить', 'Кімге ұсынуды таңдау', 'Choose who to offer to'), look.who, (v) => setTradeLook({ who: v }))}
+        {flag(L('Менять сразу с первым согласным', 'Бірінші келіскенмен бірден айырбастау', 'Trade at once with the first yes'), auto, setAutoTrade)}
+      </div>
+      <div className="ts-foot">
+        <button className="btn big" onClick={() => setTradeLook(TRADE_LOOK_DEFAULT)}>
+          {L('Как было', 'Бастапқы', 'Reset')}
+        </button>
+        <button className="btn primary big" onClick={done}>
+          {L('Готово', 'Дайын', 'Done')}
+        </button>
+      </div>
     </div>
   );
 }
@@ -359,7 +419,7 @@ export function AnswerRow({ pub, priv, t, id, busy, send }: { pub: PublicState; 
         <b>{pl.name}</b>
         {counter ? (
           <>
-            <small>{L('другие условия: отдашь → получишь', 'басқа шарт: бересің → аласың', 'new terms: you give → you get')}</small>
+            {enough && <small>{L('другие: отдашь → получишь', 'басқа: бересің → аласың', 'new: you give → you get')}</small>}
             <span className="ans-terms">
               <ResChips value={terms.give} />
               <Icon name="next" size={14} />
@@ -367,7 +427,7 @@ export function AnswerRow({ pub, priv, t, id, busy, send }: { pub: PublicState; 
             </span>
           </>
         ) : (
-          <small>{L('согласие на твои условия', 'шартыңа келіседі', 'agrees to your terms')}</small>
+          <small>{L('готов меняться', 'айырбасқа келіседі', 'agrees to trade')}</small>
         )}
         {!enough && <small className="no">{L('у тебя не хватает карт', 'сенде карта жетпейді', "you don't have the cards")}</small>}
       </span>

@@ -102,3 +102,36 @@ export const autoTradeOn = () => autoTrade === 'on';
 export function useAutoTrade(): boolean {
   return useSyncExternalStore(subscribe, () => autoTrade) === 'on';
 }
+
+// ─── Окно обмена на вкус игрока ───
+export interface TradeLook {
+  /** Размер карт. */
+  size: 'small' | 'normal' | 'big';
+  /** Какая сторона ближе к большому пальцу (ниже). */
+  low: 'want' | 'give';
+  /** Где кнопка «Игрокам». */
+  main: 'left' | 'right';
+  /** Закрывать окно после предложения. */
+  close: boolean;
+  /** Готовые обмены. */
+  quick: boolean;
+  /** Выбор, кому предложить (выключен — всем). */
+  who: boolean;
+}
+const TRADE_LOOK_KEY = 'hh.tradeLook';
+export const TRADE_LOOK_DEFAULT: TradeLook = { size: 'normal', low: 'want', main: 'left', close: false, quick: true, who: true };
+let tradeLook: TradeLook = (() => {
+  try {
+    const v = JSON.parse(localStorage.getItem(TRADE_LOOK_KEY) ?? 'null') as Partial<TradeLook> | null;
+    return { ...TRADE_LOOK_DEFAULT, ...(v ?? {}) };
+  } catch {
+    return TRADE_LOOK_DEFAULT;
+  }
+})();
+export function setTradeLook(patch: Partial<TradeLook>): void {
+  tradeLook = { ...tradeLook, ...patch };
+  save(TRADE_LOOK_KEY, JSON.stringify(tradeLook));
+}
+export function useTradeLook(): TradeLook {
+  return useSyncExternalStore(subscribe, () => tradeLook);
+}

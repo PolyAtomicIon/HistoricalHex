@@ -279,6 +279,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
   };
   // Входящий обмен: вид выбирает игрок (меню), по умолчанию — свайпы
   const tradeUi = useTradeUi();
+  const [tradeSetup, setTradeSetup] = useState(false);
   const autoTrade = useAutoTrade();
   // DEV: показать входящее предложение без бота — window.__offer({brick:1},{sheep:1})
   const [offerDbg, setOfferDbg] = useState<PublicState['trade'] | null>(null);
@@ -908,9 +909,9 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
       </section>
 
       {/* ─── шторки ─── */}
-      <Sheet open={sheet === 'trade'} onClose={() => { setSheet(null); setNeed(undefined); }} title={L('Обмен', 'Алмасу', 'Trade')} bodyClass={myTurn && pub.phase === 'main' ? 'pinned' : ''}>
+      <Sheet open={sheet === 'trade'} onClose={() => { setSheet(null); setNeed(undefined); setTradeSetup(false); }} title={tradeSetup ? L('Настройки обмена', 'Айырбас баптаулары', 'Trade settings') : L('Обмен', 'Алмасу', 'Trade')} bodyClass={myTurn && pub.phase === 'main' ? 'pinned' : ''} right={myTurn && pub.phase === 'main' ? <button className="btn ghost icon" aria-pressed={tradeSetup} onClick={() => setTradeSetup((v) => !v)} aria-label={L('Настройки окна обмена', 'Айырбас терезесінің баптаулары', 'Trade window settings')}><Icon name="sliders" size={20} /></button> : undefined}>
         {myTurn && pub.phase === 'main' ? (
-          <TradeSheet pub={pub} priv={priv} me={me} send={sendVoid} busy={busy} bans={bans} need={need} />
+          <TradeSheet pub={pub} priv={priv} me={me} send={sendVoid} busy={busy} bans={bans} need={need} setup={tradeSetup} setupDone={() => setTradeSetup(false)} close={() => setSheet(null)} />
         ) : (
           <p className="muted">{L('Торговать можно в свой ход после броска. А пока — заготовь обмен в «Плане»', 'Сауданы өз жүрісіңде, кубик тасталғаннан кейін жасауға болады. Әзірге — «Жоспарда» алмасуды дайында', 'You can trade on your turn after the roll. Until then, prepare a trade in the "Plan"')}</p>
         )}
