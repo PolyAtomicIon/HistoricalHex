@@ -1,7 +1,7 @@
 // Мелкие детали экрана игрока: рука, чипы ресурсов, сетка «отдаю/хочу», выбор ресурса.
 
 import type { Resource, ResourceMap } from '../engine';
-import { RESOURCES, totalResources } from '../engine';
+import { RESOURCES, totalResources, emptyResources } from '../engine';
 import { RESOURCE_NAME } from '../i18n/ru';
 import { ResIcon } from './ResIcon';
 import { sfx } from '../fx';
@@ -79,17 +79,18 @@ function Step({ n, onChange, max, tone }: { n: number; onChange: (n: number) => 
 }
 
 /**
- * Сетка обмена: по строке на ресурс — иконка, название, сколько есть, «отдаю» и «хочу».
- * Если в одной колонке ставишь ресурс, в другой он сбрасывается (нельзя отдавать и просить одно и то же).
+ * Выбор карт для обмена: два ряда плиток. Нажал на карту — плюс одна, «−» под ней — минус одна.
+ * Один и тот же ресурс нельзя и отдавать, и просить: выбор в одном ряду снимает его в другом.
  */
 export function TradeGrid({
   give,
   want,
   onChange,
   hand,
-  giveLabel = L('Отдаю', 'Беремін', 'Give'),
-  wantLabel = L('Хочу', 'Қалаймын', 'Want'),
+  giveLabel = L('Отдаю', 'Беремін', 'I give'),
+  wantLabel = L('Хочу', 'Қалаймын', 'I want'),
   free,
+  ratios,
 }: {
   give: ResourceMap;
   want: ResourceMap;
@@ -99,27 +100,52 @@ export function TradeGrid({
   wantLabel?: string;
   /** Можно указать больше, чем есть на руке. */
   free?: boolean;
+  /** Курс банка — подписью под картой. */
+  ratios?: Record<Resource, number>;
 }) {
-  return (
-    <div className="trade-grid">
-      <div className="tg-head">
-        <span />
-        <span>{giveLabel}</span>
-        <span>{wantLabel}</span>
+  const row = (side: 'give' | 'want', label: string, map: ResourceMap) => (
+    <div className={`tp-side ${side}`} role="group" aria-label={label}>
+      <div className="tp-head">
+        <b>{label}</b>
+        {sum(map) > 0 && (
+          <button type="button" onClick={() => (side === 'give' ? onChange(emptyResources(), want) : onChange(give, emptyResources()))}>
+            {L('Сбросить', 'Тазалау', 'Clear')}
+          </button>
+        )}
       </div>
-      {RESOURCES.map((r) => (
-        <div key={r} className="tg-row" style={{ ['--rc' as string]: RES_COLOR[r] }}>
-          <div className="tg-res">
-            <ResIcon r={r} size={34} />
-            <div className="tg-txt">
-              <b>{cap(RESOURCE_NAME[r])}</b>
-              <small className={hand[r] ? '' : 'none'}>{L('есть {n}', '{n} бар', 'have {n}', { n: hand[r] })}</small>
+      <div className="tp-row">
+        {RESOURCES.map((r) => {
+          const n = map[r];
+          const max = side === 'give' && !free ? hand[r] : 19;
+          const set = (k: number) => {
+            sfx.play('tick');
+            if (side === 'give') onChange({ ...give, [r]: k }, k > 0 ? { ...want, [r]: 0 } : want);
+            else onChange(k > 0 ? { ...give, [r]: 0 } : give, { ...want, [r]: k });
+          };
+          return (
+            <div key={r} className={`tp-tile ${n > 0 ? 'on' : ''} ${max === 0 ? 'none' : ''}`} style={{ ['--rc' as string]: RES_COLOR[r] }}>
+              <button type="button" className="tp-add" disabled={n >= max} onClick={() => set(n + 1)} aria-label={`${label}: ${RESOURCE_NAME[r]}, ${n}. ${L('Ещё одну', 'Тағы біреу', 'One more')}`}>
+                <ResIcon r={r} size={34} />
+                {n > 0 && <span className="tp-n">{n}</span>}
+              </button>
+              {n > 0 ? (
+                <button type="button" className="tp-less" onClick={() => set(n - 1)} aria-label={`${label}: ${RESOURCE_NAME[r]}. ${L('Убрать одну', 'Біреуін алу', 'One less')}`}>
+                  −
+                </button>
+              ) : (
+                <span className="tp-sub">{side === 'give' ? `${L('есть', 'бар', 'have')} ${hand[r]}` : RESOURCE_NAME[r]}</span>
+              )}
+              {side === 'give' && ratios && n === 0 && hand[r] >= ratios[r] && <span className="tp-ratio">{ratios[r]}:1</span>}
             </div>
-          </div>
-          <Step tone="give" n={give[r]} max={free ? 19 : hand[r]} onChange={(n) => onChange({ ...give, [r]: n }, n > 0 ? { ...want, [r]: 0 } : want)} />
-          <Step tone="want" n={want[r]} max={19} onChange={(n) => onChange(n > 0 ? { ...give, [r]: 0 } : give, { ...want, [r]: n })} />
-        </div>
-      ))}
+          );
+        })}
+      </div>
+    </div>
+  );
+  return (
+    <div className="tp">
+      {row('give', giveLabel, give)}
+      {row('want', wantLabel, want)}
     </div>
   );
 }

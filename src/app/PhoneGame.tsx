@@ -910,7 +910,7 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
       {/* ─── шторки ─── */}
       <Sheet open={sheet === 'trade'} onClose={() => { setSheet(null); setNeed(undefined); }} title={L('Обмен', 'Алмасу', 'Trade')}>
         {myTurn && pub.phase === 'main' ? (
-          <TradeSheet pub={pub} priv={priv} me={me} send={sendVoid} busy={busy} bans={bans} need={need} />
+          <TradeSheet pub={pub} priv={priv} me={me} send={sendVoid} busy={busy} bans={bans} need={need} done={() => setSheet(null)} />
         ) : (
           <p className="muted">{L('Торговать можно в свой ход после броска. А пока — заготовь обмен в «Плане»', 'Сауданы өз жүрісіңде, кубик тасталғаннан кейін жасауға болады. Әзірге — «Жоспарда» алмасуды дайында', 'You can trade on your turn after the roll. Until then, prepare a trade in the "Plan"')}</p>
         )}

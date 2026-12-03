@@ -1,94 +1,96 @@
 // Обмен: свой (с игроками и банком) и входящие предложения от активного игрока.
 // Своя рука всегда видна сверху; условия — иконками, а не словами.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { conn } from '../client/conn';
 import { tableHarvest } from './income';
 import type { Action, PrivateView, PublicState, Resource, ResourceMap } from '../engine';
 import { RESOURCES, emptyResources, hasResources } from '../engine';
 import { RESOURCE_NAME, namesFrom } from '../i18n/ru';
-import { HandMini, ResChips, ResourcePicker, TradeGrid, sum } from './widgets';
+import { HandMini, ResChips, TradeGrid, sum } from './widgets';
 import { ResIcon } from './ResIcon';
-import { counterIdeas, incomingTradeHint } from './planner';
+import { STEP_LABEL, counterIdeas, incomingTradeHint, quickTrades } from './planner';
 import { Icon } from './icons';
-import { Sheet } from './Sheet';
 import { PLAYER_HEX } from '../ui/theme';
 import { L } from '../i18n/l';
 import { setAutoTrade, useAutoTrade } from './prefs';
 
 type Send = (a: Action) => Promise<void>;
 
-export function TradeSheet({ pub, priv, me, send, busy, bans = [], need }: { pub: PublicState; priv: PrivateView; me: string; send: Send; busy: boolean; bans?: string[]; /** Чего не хватает — сразу в «хочу». */ need?: Partial<ResourceMap> }) {
-  const [tab, setTab] = useState<'players' | 'bank'>(pub.trade ? 'players' : 'players');
-  return (
-    <div className="trade-sheet stack">
-      <HandMini hand={priv.resources} />
-      <div className="seg">
-        <button aria-pressed={tab === 'players'} onClick={() => setTab('players')}>
-          {L('С игроками', 'Ойыншылармен', 'With players')}
-        </button>
-        <button aria-pressed={tab === 'bank'} onClick={() => setTab('bank')}>
-          {L('С банком', 'Банкпен', 'With bank')}
-        </button>
-      </div>
-      {tab === 'players' ? <PlayersTrade pub={pub} priv={priv} me={me} send={send} busy={busy} bans={bans} need={need} /> : <BankTrade pub={pub} priv={priv} send={send} busy={busy} need={need} />}
-    </div>
-  );
-}
-
-function PlayersTrade({ pub, priv, me, send, busy, bans, need }: { pub: PublicState; priv: PrivateView; me: string; send: Send; busy: boolean; bans: string[]; need?: Partial<ResourceMap> }) {
+/** Обмен на одном экране: что отдаю, что хочу — и две кнопки: игрокам или банку. */
+export function TradeSheet({ pub, priv, me, send, busy, bans = [], need, done }: { pub: PublicState; priv: PrivateView; me: string; send: Send; busy: boolean; bans?: string[]; /** Чего не хватает — сразу в «хочу». */ need?: Partial<ResourceMap>; /** Предложение ушло — закрыть окно: ответы видны над картами. */ done?: () => void }) {
   const opponents = pub.order.filter((id) => id !== me && !pub.players[id].kicked);
   // Кому предложить: по умолчанию всем, кроме тех, с кем ты не торгуешь
   const [to, setTo] = useState<string[]>(() => opponents.filter((id) => !bans.includes(id)));
   const [give, setGive] = useState<ResourceMap>(emptyResources());
   const [want, setWant] = useState<ResourceMap>(() => ({ ...emptyResources(), ...need }));
+  const auto = useAutoTrade();
   const name = namesFrom(pub);
+  const hand = priv.resources;
+  const ratios = priv.tradeRatios;
   const mine = pub.order[pub.current] === me ? (pub.trades ?? (pub.trade ? [pub.trade] : [])) : [];
 
-  // Подсказка: кто добывает то, что ты хочешь, — им и стоит предлагать
+  // Значок у игрока: он добывает то, что ты хочешь
   const wanted = RESOURCES.filter((r) => want[r] > 0);
+  const given = RESOURCES.filter((r) => give[r] > 0);
   const producers = useMemo(() => {
-    const m = new Map<string, Resource[]>();
+    const m = new Map<string, Resource>();
     if (!wanted.length) return m;
     const { supply } = tableHarvest(pub);
-    for (const r of wanted)
-      for (const b of supply.find((x) => x.r === r)?.by ?? [])
-        if (b.who !== me && opponents.includes(b.who) && !m.get(b.who)?.includes(r)) m.set(b.who, [...(m.get(b.who) ?? []), r]);
+    for (const r of wanted) for (const b of supply.find((x) => x.r === r)?.by ?? []) if (!m.has(b.who)) m.set(b.who, r);
     return m;
   }, [wanted.join(','), pub.buildings, pub.robberHex]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const free = !!pub.settings?.freeTrade;
-  const auto = useAutoTrade();
-  const anyGive = free && sum(give) === 0 && sum(want) > 0;
-  const anyWant = free && sum(want) === 0 && sum(give) > 0;
-  const valid = (anyGive || anyWant || (sum(give) > 0 && sum(want) > 0)) && to.length > 0;
+  const filled = given.length > 0 && wanted.length > 0;
+  const valid = (filled || (free && given.length + wanted.length > 0)) && to.length > 0;
   const all = to.length === opponents.length;
+  const quick = quickTrades(hand); // всегда на месте: окно не прыгает под пальцем
+
+  // Банк: одна карта за курс. Что отдать — выбранное, а если не выбрано, то, чего больше всего
+  const bankWant = wanted.length === 1 && want[wanted[0]] === 1 && pub.bank[wanted[0]] > 0 ? wanted[0] : undefined;
+  const can = (r: Resource) => r !== bankWant && hand[r] >= ratios[r];
+  const bankGive = !bankWant ? undefined : given.length === 1 ? (can(given[0]) ? given[0] : undefined) : given.length ? undefined : RESOURCES.filter(can).sort((a, b) => ratios[a] - ratios[b] || hand[b] - hand[a])[0];
+
   return (
-    <div className="stack">
+    <div className="trade-sheet stack">
       {mine.length > 0 && <MyOffers pub={pub} priv={priv} me={me} send={send} busy={busy} bans={bans} mine={mine} />}
       <TradeGrid
         give={give}
         want={want}
-        hand={priv.resources}
+        hand={hand}
+        ratios={ratios}
         onChange={(g, w) => {
           setGive(g);
           setWant(w);
         }}
       />
-      {/* Кому — аватарки игроков в одну строку (как в верхней панели): выбран — цветной, нет — приглушён.
-          Значок ресурса — он добывает то, что ты хочешь. Перечёркнутый — ты с ним не торгуешь (нажми — снять). */}
-      <div className="trade-to" role="group" aria-label={L('Кому предложить', 'Кімге ұсыну', 'Offer to')}>
-        <span className="trade-to-l">{L('Кому', 'Кімге', 'To')}</span>
+      {quick.length > 0 && (
+        <div className="tp-quick" role="group" aria-label={L('Готовые обмены', 'Дайын айырбастар', 'Ready trades')}>
+          {quick.map((q) => (
+            <button
+              key={q.goal}
+              onClick={() => {
+                setGive({ ...emptyResources(), [q.give]: 1 });
+                setWant({ ...emptyResources(), [q.want]: 1 });
+              }}
+            >
+              <ResIcon r={q.give} size={22} /> <Icon name="next" size={13} /> <ResIcon r={q.want} size={22} />
+              <small>{STEP_LABEL[q.goal]}</small>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="tp-to" role="group" aria-label={L('Кому предложить', 'Кімге ұсыну', 'Offer to')}>
         {opponents.map((id) => {
           const on = to.includes(id);
           const banned = bans.includes(id);
-          const has = producers.get(id) ?? [];
           const pl = pub.players[id];
+          const makes = producers.get(id);
           return (
             <button
               key={id}
-              className={`trade-to-ava ${on ? 'on' : ''} ${banned ? 'banned' : ''}`}
-              style={{ ['--pc' as string]: PLAYER_HEX[pl.color], ['--pt' as string]: pl.color === 'white' ? '#11161d' : '#fff' }}
+              className={`${on ? 'on' : ''} ${banned ? 'banned' : ''}`}
               aria-pressed={on}
               aria-label={`${name(id)}${banned ? L(', ты с ним не торгуешь', ', онымен сауда жасамайсың', ", you don't trade with them") : ''}`}
               onClick={() => {
@@ -100,49 +102,58 @@ function PlayersTrade({ pub, priv, me, send, busy, bans, need }: { pub: PublicSt
                 setTo((t) => (on ? t.filter((x) => x !== id) : [...t, id]));
               }}
             >
-              <span className="tta-c">
-                {banned ? <Icon name="ban" size={16} /> : name(id).charAt(0).toUpperCase()}
-                {has[0] && !banned && (
-                  <span className="tta-r">
-                    <ResIcon r={has[0]} size={16} />
-                  </span>
-                )}
-              </span>
-              <span className="tta-n">{name(id)}</span>
-              <span className="tta-h"><Icon name="hand" size={11} /> {pl.resourceCount}</span>
+              <i style={{ background: PLAYER_HEX[pl.color] }}>{banned ? <Icon name="ban" size={12} /> : on ? <Icon name="check" size={12} /> : null}</i>
+              <span>{name(id)}</span>
+              {makes && !banned ? <ResIcon r={makes} size={18} /> : <small>{pl.resourceCount}</small>}
             </button>
           );
         })}
       </div>
-      {free && (
+      <div className="tp-foot">
+        <button className="tp-auto" aria-pressed={auto} onClick={() => setAutoTrade(!auto)}>
+          <span className={`switch ${auto ? 'on' : ''}`} aria-hidden />
+          <span>{auto ? L('Менять сразу с первым согласным', 'Бірінші келіскенмен бірден айырбастау', 'Trade at once with the first yes') : L('Я сам выберу, с кем меняться', 'Кіммен айырбастайтынымды өзім таңдаймын', 'I pick who to trade with')}</span>
+        </button>
+        {canUndoBank(pub, priv) && <UndoBank pub={pub} busy={busy} send={send} className="btn wide" />}
+        <div className="tp-go">
+          <button
+            className="btn primary big"
+            disabled={!valid || busy}
+            onClick={async () => {
+              await send({ type: 'offerTrade', give, want, ...(all ? {} : { to }) });
+              done?.();
+            }}
+          >
+            <Icon name="users" size={20} />
+            {to.length === 0 ? L('Выбери, кому', 'Кімге екенін таңда', 'Choose who') : all ? L('Игрокам', 'Ойыншыларға', 'To players') : to.length === 1 ? name(to[0]) : L('Игрокам: {n}', 'Ойыншыларға: {n}', 'Players: {n}', { n: to.length })}
+          </button>
+          <button
+            className="btn big"
+            disabled={!bankGive || busy}
+            onClick={async () => {
+              await send({ type: 'bankTrade', give: bankGive!, receive: bankWant! });
+              setGive(emptyResources());
+              setWant(emptyResources());
+            }}
+          >
+            <Icon name="bank" size={20} />
+            {bankGive ? (
+              <>
+                {ratios[bankGive]} <ResIcon r={bankGive} size={22} /> <Icon name="next" size={13} /> 1 <ResIcon r={bankWant!} size={22} />
+              </>
+            ) : (
+              L('Банк', 'Банк', 'Bank')
+            )}
+          </button>
+        </div>
         <p className="faint small center">
-          {anyWant
-            ? L('Хочешь «что угодно» — игроки сами назовут цену', '«Кез келгенін» қалайсың — ойыншылар бағаны өзі айтады', 'You want "anything": players will name their price')
-            : anyGive
-              ? L('Отдаёшь «что угодно» — игроки сами скажут, что хотят', '«Кез келгенін» бересің — ойыншылар не қалайтынын айтады', 'You give "anything": players will say what they want')
-              : L('Пустая сторона значит «что угодно»', 'Бос жақ «кез келген» дегенді білдіреді', 'An empty side means "anything"')}
+          {free && (given.length > 0) !== (wanted.length > 0)
+            ? L('Пустая сторона значит «что угодно»', 'Бос жақ «кез келген» дегенді білдіреді', 'An empty side means "anything"')
+            : bankWant && !bankGive
+              ? L('Банку не хватает одинаковых карт', 'Банкке бірдей карталар жетпейді', 'Not enough matching cards for the bank')
+              : L('Нажми на карты, которые отдаёшь и хочешь', 'Беретін және алатын карталарды бас', 'Tap the cards you give and want')}
         </p>
-      )}
-      <button className="item" onClick={() => setAutoTrade(!auto)} aria-pressed={auto}>
-        <Icon name="check" />
-        <span className="grow">
-          <span className="t">{L('Менять сразу', 'Бірден айырбастау', 'Trade right away')}</span>
-          <span className="s" style={{ display: 'block' }}>{L('Обмен пройдёт с первым, кто согласится, без подтверждения', 'Бірінші келіскен ойыншымен растаусыз айырбасталады', 'Trades with the first player who agrees, no confirming')}</span>
-        </span>
-        <span className={`switch ${auto ? 'on' : ''}`} aria-hidden />
-      </button>
-      <button
-        className="btn primary big wide"
-        disabled={!valid || busy}
-        onClick={async () => {
-          await send({ type: 'offerTrade', give, want, ...(all ? {} : { to }) });
-          // предложение ушло в стопку — форма чистая для следующего
-          setGive(emptyResources());
-          setWant(emptyResources());
-        }}
-      >
-        {to.length === 0 ? L('Выбери, кому', 'Кімге екенін таңда', 'Choose who') : all ? L('Предложить всем', 'Бәріне ұсыну', 'Offer to all') : L('Предложить', 'Ұсыну', 'Offer')}
-      </button>
+      </div>
     </div>
   );
 }
@@ -160,48 +171,6 @@ export function UndoBank({ pub, busy, send, className }: { pub: PublicState; bus
     <button className={className} disabled={busy} onClick={() => void send({ type: 'undoBankTrade' })} aria-label={L('Отменить обмен с банком', 'Банкпен айырбасты болдырмау', 'Undo the bank trade')}>
       <Icon name="undo" size={18} /> {L('Отменить обмен:', 'Айырбасты болдырмау:', 'Undo trade:')} {t.giveCount} <ResIcon r={t.give} size={20} /> → {t.receiveCount} <ResIcon r={t.receive} size={20} />
     </button>
-  );
-}
-
-function BankTrade({ pub, priv, send, busy, need }: { pub: PublicState; priv: PrivateView; send: Send; busy: boolean; need?: Partial<ResourceMap> }) {
-  const [give, setGive] = useState<Resource | null>(null);
-  const [receive, setReceive] = useState<Resource | null>(() => RESOURCES.find((r) => (need?.[r] ?? 0) > 0 && pub.bank[r] > 0) ?? null);
-  const ratio = (r: Resource) => priv.tradeRatios?.[r] ?? 4;
-  const can = give && receive && give !== receive && priv.resources[give] >= ratio(give) && pub.bank[receive] > 0;
-  return (
-    <div className="stack">
-      <div className="label">{L('Отдаю банку', 'Банкке беремін', 'Give to bank')}</div>
-      <ResourcePicker
-        selected={give}
-        sub={(r) => `${ratio(r)}:1`}
-        disabled={(r) => priv.resources[r] < ratio(r)}
-        onPick={(r) => {
-          setGive(r);
-          if (receive === r) setReceive(null);
-        }}
-      />
-      <div className="label">{L('Получаю', 'Аламын', 'Receive')}</div>
-      <ResourcePicker selected={receive} disabled={(r) => r === give || pub.bank[r] <= 0} onPick={setReceive} />
-      <button
-        className="btn primary big wide"
-        disabled={!can || busy}
-        onClick={async () => {
-          await send({ type: 'bankTrade', give: give!, receive: receive! });
-          setReceive(null);
-          if (give && priv.resources[give] - ratio(give) < ratio(give)) setGive(null);
-        }}
-      >
-        {give && receive ? (
-          <>
-            {ratio(give)} <ResIcon r={give} size={24} /> → 1 <ResIcon r={receive} size={24} />
-          </>
-        ) : (
-          L('Обменять', 'Айырбастау', 'Trade')
-        )}
-      </button>
-      {canUndoBank(pub, priv) && <UndoBank pub={pub} busy={busy} send={send} className="btn wide" />}
-      <p className="faint small">{L('Курс 4:1. Гавань даёт 3:1 или 2:1, если у неё стоит твоё поселение или город.', 'Бағам 4:1. Айлақта сенің елдімекенің немесе қалаң тұрса, 3:1 немесе 2:1 болады.', 'Rate is 4:1. A harbor gives 3:1 or 2:1 if your settlement or city stands on it.')}</p>
-    </div>
   );
 }
 
@@ -223,7 +192,6 @@ export function IncomingTrade({ pub, priv, me, send, busy, done }: { pub: Public
     const valid = sum(myGive) > 0 && sum(myGet) > 0;
     return (
       <div className="stack">
-        <HandMini hand={priv.resources} />
         <TradeGrid
           give={myGive}
           want={myGet}
@@ -298,91 +266,99 @@ export { RESOURCE_NAME };
 
 type Offer = NonNullable<PublicState['trade']>;
 
-/** Свои предложения: одна тихая строка с главным (кто согласен — кнопка сразу), подробности — во вложенной шторке. */
+/** Мои предложения и ответы: у каждого ответа — имя игрока, его условия и своя кнопка. */
 function MyOffers({ pub, priv, me, send, busy, bans, mine }: { pub: PublicState; priv: PrivateView; me: string; send: Send; busy: boolean; bans: string[]; mine: Offer[] }) {
-  const [open, setOpen] = useState(false);
   const name = namesFrom(pub);
-  const rows = (t: Offer) => pub.order.filter((id) => id !== me && (!t.to || t.to.includes(id)) && !bans.includes(id));
-  const ready = (t: Offer, id: string) => {
-    const r = t.responses?.[id];
-    const terms = r?.kind === 'counter' ? r : t;
-    return (r?.kind === 'accept' || r?.kind === 'counter') && hasResources(priv.resources, terms.give);
-  };
-  // Первое готовое согласие — его можно принять прямо из строки
-  let best: { t: Offer; id: string } | null = null;
-  for (const t of [...mine].reverse()) {
-    const id = rows(t).find((x) => ready(t, x));
-    if (id) {
-      best = { t, id };
-      break;
-    }
-  }
-  const waiting = mine.reduce((n, t) => n + rows(t).filter((id) => !t.responses?.[id]).length, 0);
-  const sub = best
-    ? `${name(best.id)} ${best.t.responses?.[best.id]?.kind === 'counter' ? L('предлагает встречное', 'қарсы ұсыныс жасайды', 'offers a counter') : L('согласен', 'келісті', 'agrees')}`
-    : waiting > 0
-      ? L('ждём ответа', 'жауап күтеміз', 'waiting for an answer')
-      : L('все отказались', 'бәрі бас тартты', 'everyone declined');
   return (
-    <>
-      <div className="mo-row">
-        <button className="mo-open" onClick={() => setOpen(true)} aria-label={L('Открыть твои предложения', 'Ұсыныстарыңды ашу', 'Open your offers')}>
-          <span className="mo-count">{mine.length}</span>
-          <span className="mo-t">
-            <b>{mine.length === 1 ? L('Твоё предложение', 'Сенің ұсынысың', 'Your offer') : L('Твои предложения', 'Сенің ұсыныстарың', 'Your offers')}</b>
-            <small className={best ? 'ok' : ''}>{sub}</small>
-          </span>
-          {!best && <span className="mo-chev" aria-hidden>›</span>}
-        </button>
-        {best && (
-          <button className="btn primary small-act" disabled={busy} onClick={() => send({ type: 'confirmTrade', tradeId: best.t.id, with: best.id })}>
-            {L('Обменяться', 'Айырбастау', 'Trade')}
-          </button>
-        )}
-      </div>
-      <Sheet open={open && mine.length > 0} onClose={() => setOpen(false)} title={L('Твои предложения', 'Сенің ұсыныстарың', 'Your offers')}>
-        <div className="my-offers">
-          {[...mine].reverse().map((trade) => (
-            <div key={trade.id} className="offer-card">
-              <div className="offer-head">
-                <ResChips value={trade.give} empty={L('что угодно', 'кез келген', 'anything')} />
-                <Icon name="trade" size={16} className="tc-arrow" />
-                <ResChips value={trade.want} empty={L('что угодно', 'кез келген', 'anything')} />
-                <button className="offer-x" disabled={busy} onClick={() => send({ type: 'cancelTrade', tradeId: trade.id })} aria-label={L('Отменить предложение', 'Ұсынысты болдырмау', 'Cancel offer')}>
-                  <Icon name="close" size={16} />
-                </button>
-              </div>
-              <ul className="offer-resp">
-                {rows(trade).map((id) => {
-                  const r = trade.responses?.[id];
-                  return (
-                    <li key={id} className={r?.kind ?? 'wait'}>
-                      <span className="grow">
-                        <b>{name(id)}</b>{' '}
-                        <small>
-                          {!r && L('думает…', 'ойланып жатыр…', 'thinking…')}
-                          {r?.kind === 'accept' && L('согласен', 'келісті', 'agrees')}
-                          {r?.kind === 'decline' && (r.late ? L('время вышло', 'уақыт бітті', 'no reply in time') : L('отказ', 'бас тартты', 'declined'))}
-                          {r?.kind === 'counter' && (
-                            <span className="counter-line">
-                              {L('встречное:', 'қарсы ұсыныс:', 'counter:')} <ResChips value={r.give} /> → <ResChips value={r.want} />
-                            </span>
-                          )}
-                        </small>
-                      </span>
-                      {ready(trade, id) && (
-                        <button className="btn primary small-act" disabled={busy} onClick={() => send({ type: 'confirmTrade', tradeId: trade.id, with: id })}>
-                          {L('Обменяться', 'Айырбастау', 'Trade')}
-                        </button>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+    <div className="my-offers">
+      {[...mine].reverse().map((t) => {
+        const asked = pub.order.filter((id) => id !== me && (!t.to || t.to.includes(id)) && !bans.includes(id));
+        const yes = asked.filter((id) => ['accept', 'counter'].includes(t.responses?.[id]?.kind ?? ''));
+        const no = asked.filter((id) => t.responses?.[id]?.kind === 'decline');
+        const wait = asked.filter((id) => !t.responses?.[id]);
+        return (
+          <div key={t.id} className="offer-card">
+            <div className="offer-head">
+              <ResChips value={t.give} empty={L('что угодно', 'кез келген', 'anything')} />
+              <Icon name="next" size={16} className="tc-arrow" />
+              <ResChips value={t.want} empty={L('что угодно', 'кез келген', 'anything')} />
+              <button className="offer-x" disabled={busy} onClick={() => send({ type: 'cancelTrade', tradeId: t.id })} aria-label={L('Отменить предложение', 'Ұсынысты болдырмау', 'Cancel offer')}>
+                <Icon name="close" size={16} />
+              </button>
             </div>
-          ))}
-        </div>
-      </Sheet>
-    </>
+            {yes.map((id) => (
+              <AnswerRow key={id} pub={pub} priv={priv} t={t} id={id} busy={busy} send={send} />
+            ))}
+            {(no.length > 0 || wait.length > 0) && (
+              <small className="offer-rest">
+                {[wait.length && `${L('думают', 'ойланып жатыр', 'thinking')}: ${wait.map(name).join(', ')}`, no.length && `${L('отказ', 'бас тартты', 'declined')}: ${no.map(name).join(', ')}`].filter(Boolean).join(' · ')}
+              </small>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+const sameTerms = (a: ResourceMap, b: ResourceMap) => RESOURCES.every((r) => (a[r] ?? 0) === (b[r] ?? 0));
+
+/** Ответ игрока. Согласие — одна кнопка; встречное — другие условия, поэтому в два нажатия. */
+export function AnswerRow({ pub, priv, t, id, busy, send }: { pub: PublicState; priv: PrivateView; t: Offer; id: string; busy: boolean; send: Send }) {
+  const r = t.responses[id];
+  const counter = r?.kind === 'counter';
+  const terms = r?.kind === 'counter' ? r : t;
+  const key = `${r?.kind}-${JSON.stringify(terms.give)}-${JSON.stringify(terms.want)}`;
+  const pl = pub.players[id];
+  const enough = hasResources(priv.resources, terms.give);
+  if (!r || r.kind === 'decline') return null;
+  return (
+    <div className={`ans ${counter ? 'counter' : 'accept'}`}>
+      <span className="tw-ava" style={{ width: 34, height: 34, background: PLAYER_HEX[pl.color], color: pl.color === 'white' ? '#11161d' : '#fff' }}>
+        {pl.name.charAt(0).toUpperCase()}
+      </span>
+      <span className="ans-t">
+        <b>{pl.name}</b>
+        {counter ? (
+          <>
+            <small>{L('другие условия: отдашь → получишь', 'басқа шарт: бересің → аласың', 'new terms: you give → you get')}</small>
+            <span className="ans-terms">
+              <ResChips value={terms.give} />
+              <Icon name="next" size={14} />
+              <ResChips value={terms.want} />
+            </span>
+          </>
+        ) : (
+          <small>{L('согласие на твои условия', 'шартыңа келіседі', 'agrees to your terms')}</small>
+        )}
+        {!enough && <small className="no">{L('у тебя не хватает карт', 'сенде карта жетпейді', "you don't have the cards")}</small>}
+      </span>
+      <SafeConfirm key={key} twice={counter && !(sameTerms(terms.give, t.give) && sameTerms(terms.want, t.want))} disabled={busy || !enough} onGo={() => void send({ type: 'confirmTrade', tradeId: t.id, with: id, expect: { give: terms.give, want: terms.want } })} />
+    </div>
+  );
+}
+
+/** Кнопка, которую нельзя нажать случайно: первые 0,7 с после появления не работает, встречное — в два нажатия. */
+function SafeConfirm({ twice, disabled, onGo }: { twice: boolean; disabled: boolean; onGo: () => void }) {
+  const [armed, setArmed] = useState(false);
+  const [asked, setAsked] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setArmed(true), 700);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (!asked) return;
+    setArmed(false);
+    const a = setTimeout(() => setArmed(true), 350);
+    const t = setTimeout(() => setAsked(false), 4000);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(t);
+    };
+  }, [asked]);
+  return (
+    <button className={`btn ${twice && !asked ? '' : 'primary'}`} disabled={disabled || !armed} onClick={() => (twice && !asked ? setAsked(true) : onGo())}>
+      {twice ? (asked ? L('Точно меняем', 'Иә, айырбастау', 'Yes, trade') : L('Принять', 'Қабылдау', 'Accept')) : L('Обмен', 'Айырбас', 'Trade')}
+    </button>
   );
 }

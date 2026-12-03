@@ -24,7 +24,8 @@ export type Action =
   /** Для counter: give / want тоже с точки зрения активного игрока (что он отдаёт / получает). */
   | { type: 'respondTrade'; tradeId: number; kind: 'accept' | 'decline'; late?: boolean }
   | { type: 'respondTrade'; tradeId: number; kind: 'counter'; give: ResourceMap; want: ResourceMap }
-  | { type: 'confirmTrade'; tradeId: number; with: PlayerId }
+  /** expect — условия, которые игрок видел: изменились — обмена не будет. */
+  | { type: 'confirmTrade'; tradeId: number; with: PlayerId; expect?: { give: ResourceMap; want: ResourceMap } }
   /** tradeId — снять одно предложение; без него — все. */
   | { type: 'cancelTrade'; tradeId?: number }
   | { type: 'endTurn' }

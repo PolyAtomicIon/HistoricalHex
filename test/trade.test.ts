@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { resourceMap, topologyFor, tradeRatios } from '../src/engine';
 import { act, actFail, mainPhase, newGame, setHand } from './helpers';
-import { counterIdeas } from '../src/app/planner';
+import { counterIdeas, quickTrades } from '../src/app/planner';
 
 const R = resourceMap;
 
@@ -220,5 +220,25 @@ describe('отмена обмена с банком', () => {
     expect(actFail(harbor, 'a', { type: 'undoBankTrade' })).toBe('Курс уже другой — отменить нельзя');
     s = act(s, 'a', { type: 'endTurn' });
     expect(s.lastBank).toBeUndefined();
+  });
+});
+
+describe('защита от случайного обмена и готовые обмены', () => {
+  it('условия поменялись, пока игрок нажимал, — обмена нет', () => {
+    let s = mainPhase(newGame(3));
+    setHand(s, 'a', { brick: 3 });
+    setHand(s, 'b', { ore: 2 });
+    s = act(s, 'a', { type: 'offerTrade', give: R({ brick: 1 }), want: R({ ore: 1 }) });
+    const id = s.trade!.id;
+    const seen = { give: R({ brick: 1 }), want: R({ ore: 1 }) };
+    s = act(s, 'b', { type: 'respondTrade', tradeId: id, kind: 'accept' });
+    s = act(s, 'b', { type: 'respondTrade', tradeId: id, kind: 'counter', give: R({ brick: 3 }), want: R({ ore: 1 }) });
+    expect(actFail(s, 'a', { type: 'confirmTrade', tradeId: id, with: 'b', expect: seen })).toBe('Условия изменились — посмотри ещё раз');
+    s = act(s, 'a', { type: 'confirmTrade', tradeId: id, with: 'b', expect: { give: R({ brick: 3 }), want: R({ ore: 1 }) } });
+    expect(s.players.a.resources).toMatchObject({ brick: 0, ore: 1 });
+  });
+  it('готовый обмен: недостающее на лишнее, нужное для постройки не отдаём', () => {
+    expect(quickTrades(R({ wheat: 2, ore: 2, sheep: 1 }))[0]).toEqual({ goal: 'city', give: 'sheep', want: 'ore' });
+    expect(quickTrades(R({}))).toEqual([]);
   });
 });

@@ -222,6 +222,28 @@ export function goalHints(pub: PublicState, priv: PrivateView, me: PlayerId): st
   return out.slice(0, 3);
 }
 
+/** Готовый обмен одной кнопкой: чего не хватает до постройки — на то, что для неё не нужно. */
+export interface QuickTrade {
+  goal: 'city' | 'settlement' | 'devCard' | 'road';
+  give: Resource;
+  want: Resource;
+}
+export function quickTrades(hand: ResourceMap): QuickTrade[] {
+  const out: QuickTrade[] = [];
+  for (const goal of ['city', 'settlement', 'devCard', 'road'] as const) {
+    const cost = COSTS[goal];
+    const miss = missingOf(hand, cost);
+    const lack = RESOURCES.reduce((n, r) => n + (miss[r] ?? 0), 0);
+    if (lack < 1 || lack > 2) continue;
+    const want = RESOURCES.find((r) => (miss[r] ?? 0) > 0)!;
+    // отдаём то, чего больше всего сверх цены постройки
+    const spare = RESOURCES.filter((r) => r !== want && hand[r] > cost[r]).sort((a, b) => hand[b] - cost[b] - (hand[a] - cost[a]))[0];
+    if (!spare || out.some((q) => q.give === spare && q.want === want)) continue;
+    out.push({ goal, give: spare, want });
+  }
+  return out.slice(0, 3);
+}
+
 /** Подсказка к чужому предложению обмена. */
 export function incomingTradeHint(
   want: ResourceMap,

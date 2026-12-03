@@ -465,6 +465,7 @@ const ERR: [string, string, string][] = [
   ['Нет обмена с банком, который можно отменить', 'Болдырмайтын банк айырбасы жоқ', 'No bank trade to undo'],
   ['Карты из банка уже потрачены — отменить нельзя', 'Банктен алған карталар жұмсалды — болдырмауға болмайды', 'The bank cards are already spent, so it cannot be undone'],
   ['Курс уже другой — отменить нельзя', 'Бағам өзгерді — болдырмауға болмайды', 'The rate has changed, so it cannot be undone'],
+  ['Условия изменились — посмотри ещё раз', 'Шарттар өзгерді — қайта қара', 'The terms changed, take another look'],
   ['Неверный ответ', 'Жауап дұрыс емес', 'Invalid response'],
   ['Этот игрок не согласился на обмен', 'Бұл ойыншы айырбасқа келіспеді', "This player didn't agree to the trade"],
   ['У тебя уже нет нужных карт', 'Сенде керек карталар енді жоқ', "You no longer have the cards needed"],

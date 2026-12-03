@@ -14,6 +14,7 @@ import { PLAYER_HEX } from '../ui/theme';
 import { Icon } from './icons';
 import { ResIcon } from './ResIcon';
 import { tradeVerdict } from './planner';
+import { AnswerRow } from './trade';
 import { L } from '../i18n/l';
 
 export type TradeUi = 'swipe' | 'table';
@@ -337,45 +338,52 @@ function Mark({ kind, late }: { kind?: 'accept' | 'decline' | 'counter'; late?: 
   );
 }
 
-/** Мои предложения над доком: кто что ответил. Тап по согласному — обмен, по встречному — подробности. */
+/** Мои предложения над доком: кто думает и отказал — значками, кто ответил — строкой с именем и кнопкой. */
 export function MyOffersStrip({ pub, priv, me, bans, busy, send, open, ends }: { pub: PublicState; priv: PrivateView; me: PlayerId; bans: string[]; busy: boolean; send: (a: Action) => Promise<void>; open: () => void; ends?: Record<number, number> }) {
   const ref = useDealHeight('mine');
+  const trades = pub.trades ?? [];
+  // ответы важнее: сначала предложения, на которые уже ответили
+  const answered = (t: (typeof trades)[number]) => Object.values(t.responses ?? {}).some((r) => r.kind !== 'decline');
+  const shown = [...trades].sort((a, b) => Number(answered(a)) - Number(answered(b)) || a.id - b.id).slice(-2);
   return (
     <section ref={ref} className="ms" aria-label={L('Твои предложения', 'Сенің ұсыныстарың', 'Your offers')}>
-      {(pub.trades ?? []).slice(-2).map((t) => (
-        <div key={t.id} className="ms-row glass strong">
-          {pub.order.some((id) => id !== me && !t.responses?.[id] && !pub.players[id].bot && (!t.to || t.to.includes(id))) && <ReplyBar until={ends?.[t.id]} />}
-          <button className="ms-terms" onClick={open}>
-            <Side res={t.give} />
-            <Icon name="next" size={14} className="tw-arr" />
-            <Side res={t.want} />
-          </button>
-          <span className="ms-who">
-            {pub.order
-              .filter((id) => id !== me && (!t.to || t.to.includes(id)) && !bans.includes(id))
-              .map((id) => {
-                const r = t.responses?.[id];
-                const ok = r?.kind === 'accept' && hasResources(priv.resources, t.give);
-                return (
-                  <button
-                    key={id}
-                    className={`ms-p ${r?.kind ?? 'wait'}`}
-                    disabled={busy || !r || r.kind === 'decline' || (r.kind === 'accept' && !ok)}
-                    onClick={() => (r?.kind === 'counter' ? open() : void send({ type: 'confirmTrade', tradeId: t.id, with: id }))}
-                    aria-label={`${pub.players[id].name}: ${r?.kind === 'accept' ? L('согласен — обменяться', 'келісті — айырбастау', 'agrees, trade') : r?.kind === 'counter' ? L('встречное', 'қарсы ұсыныс', 'counteroffer') : r ? (r.kind === 'decline' && r.late ? L('не ответил вовремя', 'уақытында жауап бермеді', 'no reply in time') : L('отказ', 'бас тартты', 'declined')) : L('думает', 'ойланып жатыр', 'thinking')}`}
-                  >
-                    <Ava p={pub.players[id]} size={32}>
-                      <Mark kind={r?.kind} late={r?.kind === 'decline' && r.late} />
-                    </Ava>
-                  </button>
-                );
-              })}
-          </span>
-          <button className="ms-x" disabled={busy} onClick={() => void send({ type: 'cancelTrade', tradeId: t.id })} aria-label={L('Отменить предложение', 'Ұсынысты болдырмау', 'Cancel offer')}>
-            <Icon name="close" size={16} />
-          </button>
-        </div>
-      ))}
+      {shown.map((t) => {
+        const asked = pub.order.filter((id) => id !== me && (!t.to || t.to.includes(id)) && !bans.includes(id));
+        const yes = asked.filter((id) => t.responses?.[id] && t.responses[id].kind !== 'decline');
+        return (
+          <div key={t.id} className="ms-row glass strong">
+            <div className="ms-head">
+              <button className="ms-terms" onClick={open}>
+                <Side res={t.give} />
+                <Icon name="next" size={14} className="tw-arr" />
+                <Side res={t.want} />
+              </button>
+              <span className="ms-who">
+                {asked
+                  .filter((id) => !yes.includes(id))
+                  .map((id) => {
+                    const r = t.responses?.[id];
+                    const say = r ? (r.kind === 'decline' && r.late ? L('не ответил вовремя', 'уақытында жауап бермеді', 'no reply in time') : L('отказ', 'бас тартты', 'declined')) : L('думает', 'ойланып жатыр', 'thinking');
+                    return (
+                      <span key={id} className={`ms-p ${r?.kind ?? 'wait'}`} role="img" aria-label={`${pub.players[id].name}: ${say}`} title={`${pub.players[id].name}: ${say}`}>
+                        <Ava p={pub.players[id]} size={26}>
+                          <Mark kind={r?.kind} late={r?.kind === 'decline' && r.late} />
+                        </Ava>
+                      </span>
+                    );
+                  })}
+              </span>
+              <button className="ms-x" disabled={busy} onClick={() => void send({ type: 'cancelTrade', tradeId: t.id })} aria-label={L('Отменить предложение', 'Ұсынысты болдырмау', 'Cancel offer')}>
+                <Icon name="close" size={16} />
+              </button>
+            </div>
+            {yes.slice(0, 3).map((id) => (
+              <AnswerRow key={id} pub={pub} priv={priv} t={t} id={id} busy={busy} send={send} />
+            ))}
+            {asked.some((id) => !t.responses?.[id] && !pub.players[id].bot) && <ReplyBar until={ends?.[t.id]} />}
+          </div>
+        );
+      })}
     </section>
   );
 }

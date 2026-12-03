@@ -8093,3 +8093,49 @@ html[data-theme='light'] .fc-awards { color: #7a5200; }
 .tv-bar > .tv-modes, .tv-bar > .tv-watch, .tv-bar > .tv-actions { position: relative; left: auto; right: auto; bottom: auto; transform: none; margin: 0; }
 .tv-bar > .tv-modes { padding: 6px; }
 .tv-bar > .tv-modes button { min-height: 44px; display: grid; place-items: center; }
+
+/* ═══ Обмен: карты-плитки ═══ */
+.tp { display: flex; flex-direction: column; gap: 10px; }
+.tp-side { padding: 8px 8px 8px; border-radius: 20px; background: rgba(var(--fg-rgb), 0.05); }
+.tp-head { display: flex; align-items: center; justify-content: space-between; min-height: 30px; padding: 0 6px; font-size: 15px; }
+.tp-head button { border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 13px; padding: 6px; }
+.tp-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.tp-tile { position: relative; display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; background: rgba(var(--fg-rgb), 0.06); text-align: center; }
+.tp-tile.on { background: color-mix(in srgb, var(--rc) 42%, transparent); }
+.tp-tile.none { opacity: 0.4; }
+.tp-add { position: relative; min-height: 58px; border: 0; background: none; color: inherit; display: grid; place-items: center; touch-action: manipulation; }
+.tp-add:active:not(:disabled) { transform: scale(0.93); }
+.tp-n { position: absolute; top: 4px; right: 4px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; display: grid; place-items: center; background: var(--ink); color: var(--bg); font-weight: 800; font-size: 14px; font-variant-numeric: tabular-nums; }
+.tp-sub, .tp-less { height: 32px; display: grid; place-items: center; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+.tp-less { border: 0; background: rgba(var(--fg-rgb), 0.14); color: var(--ink); font-size: 22px; font-weight: 700; line-height: 1; touch-action: manipulation; }
+.tp-ratio { position: absolute; top: 4px; left: 5px; font-size: 11px; font-weight: 800; color: var(--good-text); }
+.tp-quick, .tp-to { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 1px; }
+.tp-quick::-webkit-scrollbar, .tp-to::-webkit-scrollbar { display: none; }
+.tp-quick button, .tp-to button { flex: none; min-height: 44px; padding: 0 12px; border: 0; border-radius: 22px; display: inline-flex; align-items: center; gap: 5px; background: rgba(var(--fg-rgb), 0.07); color: inherit; font: inherit; font-size: 14px; font-weight: 700; }
+.tp-quick small, .tp-to small { font-size: 12px; color: var(--ink-2); font-weight: 600; }
+.tp-to button { opacity: 0.5; }
+.tp-to button.on { opacity: 1; }
+.tp-to i { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; color: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14); }
+.tp-to i svg { filter: drop-shadow(0 0 1px #000); }
+.tp-to span { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-foot { position: sticky; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding-top: 6px; background: var(--surface); }
+.tp-foot p { margin: 0; }
+.tp-auto { border: 0; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 2px; }
+.tp-go { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tp-go .btn { min-height: 54px; padding: 0 8px; gap: 6px; font-size: 16px; min-width: 0; overflow: hidden; white-space: nowrap; }
+/* Ответы на моё предложение: имя, условия, своя кнопка */
+.ans { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 16px; background: rgba(35, 134, 72, 0.14); }
+.ans.counter { background: rgba(38, 98, 170, 0.16); }
+.ans-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.25; }
+.ans-t > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.ans-t small { font-size: 12px; color: var(--ink-2); }
+.ans-t small.no { color: var(--bad-text); }
+.ans-terms { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.ans .btn { flex: none; min-height: 44px; padding: 0 14px; font-size: 15px; }
+.my-offers { display: flex; flex-direction: column; gap: 8px; }
+.my-offers .offer-card { display: flex; flex-direction: column; gap: 8px; }
+.offer-rest { font-size: 13px; color: var(--ink-2); }
+.ms-row { flex-direction: column; align-items: stretch; gap: 6px; padding: 6px 8px; }
+.ms-head { display: flex; align-items: center; gap: 8px; min-height: 40px; padding-left: 4px; }
+.ms-p { padding: 2px 4px; min-width: 0; min-height: 0; }
+.ms-row { padding-bottom: 12px; }

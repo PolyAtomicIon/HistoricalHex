@@ -416,6 +416,8 @@ const HANDLERS: Handlers = {
     const response = trade.responses[a.with];
     if (!response || response.kind === 'decline') fail('Этот игрок не согласился на обмен');
     const terms = response.kind === 'counter' ? response : trade;
+    const seen = a.expect;
+    if (seen && RESOURCES.some((r) => (seen.give?.[r] ?? 0) !== terms.give[r] || (seen.want?.[r] ?? 0) !== terms.want[r])) fail('Условия изменились — посмотри ещё раз');
     const me = s.players[actor];
     const partner = s.players[a.with];
     if (!hasResources(me.resources, terms.give)) fail('У тебя уже нет нужных карт');
