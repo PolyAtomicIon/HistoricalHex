@@ -8118,10 +8118,13 @@ html[data-theme='light'] .fc-awards { color: #7a5200; }
 .tp-to i { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; color: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14); }
 .tp-to i svg { filter: drop-shadow(0 0 1px #000); }
 .tp-to span { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sheet-body.pinned { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+/* Высота одна и та же, что бы ни появлялось внутри */
+.sheet-body.pinned { flex: 1 1 min(100dvh, 780px); display: flex; flex-direction: column; overflow: hidden; padding: 0; }
 .trade-sheet { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .tp-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 14px; }
 .tp-scroll > * { flex: none; }
+.tp-scroll > p { margin: 0; }
+.tp-scroll .tp-auto { margin: -6px 0; }
 .tp-foot { position: relative; flex: none; display: flex; flex-direction: column; gap: 10px; padding: 10px 16px calc(12px + var(--safe-b)); background: var(--surface); }
 .tp-foot::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 18px; background: linear-gradient(to top, var(--surface), transparent); pointer-events: none; }
 .tp-foot p { margin: 0; }

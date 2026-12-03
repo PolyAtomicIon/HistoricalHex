@@ -64,6 +64,11 @@ export function TradeSheet({ pub, priv, me, send, busy, bans = [], need }: { pub
     setGive(emptyResources());
     setWant(emptyResources());
   }, [handKey]);
+  // Кто-то согласился — показать его ответ, если он за краем
+  const yes = mine.reduce((n, t) => n + Object.values(t.responses ?? {}).filter((r) => r.kind !== 'decline').length, 0);
+  useEffect(() => {
+    if (yes) scroll.current?.querySelector('.ans')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [yes]);
   // Отказались все — предложение исчезло; на пару секунд говорим почему
   const [refused, setRefused] = useState(false);
   useEffect(() => conn.onEvents((events) => {
@@ -83,7 +88,6 @@ export function TradeSheet({ pub, priv, me, send, busy, bans = [], need }: { pub
   return (
     <div className="trade-sheet">
       <div className="tp-scroll" ref={scroll}>
-      {mine.length > 0 && <MyOffers pub={pub} priv={priv} me={me} send={send} busy={busy} bans={bans} mine={mine} />}
       <TradeGrid
         give={give}
         want={want}
@@ -122,6 +126,10 @@ export function TradeSheet({ pub, priv, me, send, busy, bans = [], need }: { pub
         <span className={`switch ${auto ? 'on' : ''}`} aria-hidden />
         <span>{auto ? L('Менять сразу с первым согласным', 'Бірінші келіскенмен бірден айырбастау', 'Trade at once with the first yes') : L('Я сам выберу, с кем меняться', 'Кіммен айырбастайтынымды өзім таңдаймын', 'I pick who to trade with')}</span>
       </button>
+      {/* Всё, что появляется и исчезает, — под картами: карты и кнопки не сдвигаются */}
+      {note && <p className="faint small center" role="status">{note}</p>}
+      {mine.length > 0 && <MyOffers pub={pub} priv={priv} me={me} send={send} busy={busy} bans={bans} mine={mine} />}
+      {canUndoBank(pub, priv) && <UndoBank pub={pub} busy={busy} send={send} className="btn wide" />}
       </div>
       <div className="tp-foot">
       <div className="tp-to" data-drawer-no-drag role="group" aria-label={L('Кому предложить', 'Кімге ұсыну', 'Offer to')}>
@@ -152,8 +160,6 @@ export function TradeSheet({ pub, priv, me, send, busy, bans = [], need }: { pub
           );
         })}
       </div>
-        {canUndoBank(pub, priv) && <UndoBank pub={pub} busy={busy} send={send} className="btn wide" />}
-        {note && <p className="faint small center" role="status">{note}</p>}
         <div className="tp-go">
           <button
             className="btn primary big"
@@ -161,7 +167,6 @@ export function TradeSheet({ pub, priv, me, send, busy, bans = [], need }: { pub
             onClick={async () => {
               setRefused(false);
               await send({ type: 'offerTrade', give, want, ...(all ? {} : { to }) });
-              scroll.current?.scrollTo({ top: 0, behavior: 'smooth' });
             }}
           >
             <Icon name="users" size={20} />
