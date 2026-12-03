@@ -222,7 +222,7 @@ export function goalHints(pub: PublicState, priv: PrivateView, me: PlayerId): st
   return out.slice(0, 3);
 }
 
-/** Готовый обмен одной кнопкой: чего не хватает до постройки — на то, что для неё не нужно. */
+/** Готовый обмен одной кнопкой: до постройки не хватает ровно одной карты — меняем её — на то, что для неё не нужно. */
 export interface QuickTrade {
   goal: 'city' | 'settlement' | 'devCard' | 'road';
   give: Resource;
@@ -234,7 +234,7 @@ export function quickTrades(hand: ResourceMap): QuickTrade[] {
     const cost = COSTS[goal];
     const miss = missingOf(hand, cost);
     const lack = RESOURCES.reduce((n, r) => n + (miss[r] ?? 0), 0);
-    if (lack < 1 || lack > 2) continue;
+    if (lack !== 1) continue; // обмен должен сразу дать постройку
     const want = RESOURCES.find((r) => (miss[r] ?? 0) > 0)!;
     // отдаём то, чего больше всего сверх цены постройки
     const spare = RESOURCES.filter((r) => r !== want && hand[r] > cost[r]).sort((a, b) => hand[b] - cost[b] - (hand[a] - cost[a]))[0];

@@ -9,7 +9,7 @@ import { RESOURCES, emptyResources, hasResources } from '../engine';
 import { RESOURCE_NAME, namesFrom } from '../i18n/ru';
 import { HandMini, ResChips, TradeGrid, sum } from './widgets';
 import { ResIcon } from './ResIcon';
-import { STEP_LABEL, counterIdeas, incomingTradeHint, quickTrades } from './planner';
+import { STEP_ICON, STEP_LABEL, counterIdeas, incomingTradeHint, quickTrades } from './planner';
 import { Icon } from './icons';
 import { PLAYER_HEX } from '../ui/theme';
 import { L } from '../i18n/l';
@@ -67,18 +67,26 @@ export function TradeSheet({ pub, priv, me, send, busy, bans = [], need, done }:
       />
       {quick.length > 0 && (
         <div className="tp-quick" role="group" aria-label={L('Готовые обмены', 'Дайын айырбастар', 'Ready trades')}>
-          {quick.map((q) => (
-            <button
-              key={q.goal}
-              onClick={() => {
-                setGive({ ...emptyResources(), [q.give]: 1 });
-                setWant({ ...emptyResources(), [q.want]: 1 });
-              }}
-            >
-              <ResIcon r={q.give} size={22} /> <Icon name="next" size={13} /> <ResIcon r={q.want} size={22} />
-              <small>{STEP_LABEL[q.goal]}</small>
-            </button>
-          ))}
+          <small>{L('Один обмен — и хватит на постройку:', 'Бір айырбас — құрылысқа жетеді:', 'One trade away from building:')}</small>
+          <div style={{ gridTemplateColumns: `repeat(${quick.length}, minmax(0, 1fr))` }}>
+            {quick.map((q) => (
+              <button
+                key={q.goal}
+                aria-pressed={sum(give) === 1 && sum(want) === 1 && give[q.give] === 1 && want[q.want] === 1}
+                onClick={() => {
+                  setGive({ ...emptyResources(), [q.give]: 1 });
+                  setWant({ ...emptyResources(), [q.want]: 1 });
+                }}
+              >
+                <span>
+                  <ResIcon r={q.give} size={22} /> <Icon name="next" size={13} /> <ResIcon r={q.want} size={22} />
+                </span>
+                <b>
+                  <Icon name={STEP_ICON[q.goal]} size={14} /> {q.goal === 'devCard' ? L('Карта', 'Карта', 'Card') : STEP_LABEL[q.goal]}
+                </b>
+              </button>
+            ))}
+          </div>
         </div>
       )}
       <div className="tp-to" role="group" aria-label={L('Кому предложить', 'Кімге ұсыну', 'Offer to')}>

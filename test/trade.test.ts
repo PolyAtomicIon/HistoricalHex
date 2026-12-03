@@ -240,5 +240,7 @@ describe('защита от случайного обмена и готовые 
   it('готовый обмен: недостающее на лишнее, нужное для постройки не отдаём', () => {
     expect(quickTrades(R({ wheat: 2, ore: 2, sheep: 1 }))[0]).toEqual({ goal: 'city', give: 'sheep', want: 'ore' });
     expect(quickTrades(R({}))).toEqual([]);
+    // до города двух карт не хватает — не предлагаем; до поселения двух — тоже
+    expect(quickTrades(R({ brick: 1, sheep: 1, ore: 3 })).map((q) => q.goal)).toEqual(['devCard', 'road']);
   });
 });

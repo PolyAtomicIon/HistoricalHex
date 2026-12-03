@@ -8139,3 +8139,12 @@ html[data-theme='light'] .fc-awards { color: #7a5200; }
 .ms-head { display: flex; align-items: center; gap: 8px; min-height: 40px; padding-left: 4px; }
 .ms-p { padding: 2px 4px; min-width: 0; min-height: 0; }
 .ms-row { padding-bottom: 12px; }
+
+/* Готовые обмены: подпись и ровные кнопки во всю ширину, ничего не обрезано */
+.tp-quick { display: flex; flex-direction: column; gap: 6px; overflow: visible; }
+.tp-quick > small { padding: 0 6px; font-size: 13px; }
+.tp-quick > div { display: grid; gap: 6px; }
+.tp-quick button { min-width: 0; min-height: 60px; padding: 6px 4px; border-radius: 16px; flex-direction: column; justify-content: center; gap: 3px; }
+.tp-quick button > span, .tp-quick button > b { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; white-space: nowrap; }
+.tp-quick button > b { font-size: 12px; }
+.tp-quick button[aria-pressed='true'] { background: rgba(var(--fg-rgb), 0.18); }
