@@ -18,14 +18,14 @@ import { TRADE_LOOK_DEFAULT, setAutoTrade, setTradeLook, useAutoTrade, useTradeL
 type Send = (a: Action) => Promise<void>;
 
 /** Обмен на одном экране: что отдаю, что хочу — и две кнопки: игрокам или банку. */
-export function TradeSheet({ pub, priv, me, send, busy, bans = [], need, setup, setupDone, close }: { pub: PublicState; priv: PrivateView; me: string; send: Send; busy: boolean; bans?: string[]; /** Чего не хватает — сразу в «хочу». */ need?: Partial<ResourceMap>; /** Открыты настройки окна. */ setup?: boolean; setupDone: () => void; /** Закрыть окно. */ close: () => void }) {
+export function TradeSheet({ pub, priv, me, send, busy, bans = [], need, start, setup, setupDone, close }: { pub: PublicState; priv: PrivateView; me: string; send: Send; busy: boolean; bans?: string[]; /** Чего не хватает — сразу в «хочу». */ need?: Partial<ResourceMap>; /** Что отдаю — уже выбрано. */ start?: Partial<ResourceMap>; /** Открыты настройки окна. */ setup?: boolean; setupDone: () => void; /** Закрыть окно. */ close: () => void }) {
   const opponents = pub.order.filter((id) => id !== me && !pub.players[id].kicked);
   // Кому предложить: по умолчанию всем, кроме тех, с кем ты не торгуешь
   const look = useTradeLook();
   const everyone = opponents.filter((id) => !bans.includes(id));
   const [picked, setTo] = useState<string[]>(everyone);
   const to = look.who ? picked : everyone;
-  const [give, setGive] = useState<ResourceMap>(emptyResources());
+  const [give, setGive] = useState<ResourceMap>(() => ({ ...emptyResources(), ...start }));
   const [want, setWant] = useState<ResourceMap>(() => ({ ...emptyResources(), ...need }));
   const auto = useAutoTrade();
   const name = namesFrom(pub);

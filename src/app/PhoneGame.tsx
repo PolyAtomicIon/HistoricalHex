@@ -53,6 +53,7 @@ import { askReviewLatest } from './review/intent';
 import { awardsOf } from './awards';
 import { incomeByNumber } from './income';
 import { ArmyRace, MarketTab, NumbersTab } from './TableInfo';
+import { QuickTrade } from './QuickTrade';
 import { MyOffersStrip, OfferAlert, TRADE_UI_LABEL, TradeSwipe, TradeTable, setTradeUi, useTradeUi } from './TradeOffer';
 import { autoTradeOn, setAutoTrade, useAutoTrade } from './prefs';
 import type { TradeUi } from './TradeOffer';
@@ -215,6 +216,9 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
   const [spot, setSpot] = useState<(Spot & { t: number }) | null>(null);
   // Чего не хватило на постройку — сразу в форму обмена
   const [need, setNeed] = useState<Partial<ResourceMap>>();
+  // Быстрый обмен: нажатая карта на руке
+  const [quick, setQuick] = useState<Resource>();
+  const [tradeGive, setTradeGive] = useState<Partial<ResourceMap>>();
   const roll = useShownRoll(pub);
   const [plan, setPlanState] = useState<PlanStep[]>(() => loadPlan(room.pin, me));
   const [planPick, setPlanPick] = useState<PlanPick>(null);
@@ -302,14 +306,22 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
   // Новое предложение: справка над доком уступает место карточке обмена
   const newOffer = !myTurn && pub.phase === 'main' && offerForMe && incomingOffer && !incomingOffer.responses?.[me] ? incomingOffer.id : undefined;
   useEffect(() => {
-    if (newOffer !== undefined) setSpot(null);
+    if (newOffer === undefined) return;
+    setSpot(null);
+    setQuick(undefined);
   }, [newOffer]);
+
+  // Открылось другое (место на карте, стройка, окно) — быстрый обмен закрыт
+  useEffect(() => {
+    if (spot || build || selected || planPick || sheet) setQuick(undefined);
+  }, [spot, build, selected, planPick, sheet]);
 
   // Новая фаза / ход — сбрасываем выбор
   useEffect(() => {
     setSelected(undefined);
     setBuild(null);
     setSpot(null);
+    setQuick(undefined);
   }, [pub.phase, pub.current, pub.turn, pub.setup?.step, pub.roadBuildingLeft]);
 
   // Входящее предложение обмена — открываем шторку
@@ -429,7 +441,8 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
   const spotInfo = spot && spotOn && !chain ? spotOptions(pub, priv, me, spot) : null;
   const robberOpen = !!spot?.hex && spotOn && spot.hex === pub.robberHex;
   /** Открыта справка о разбойнике или дороге — место над доком занято. */
-  const infoOpen = robberOpen || !!chain;
+  const quickRes = quick && pub.phase === 'main' && !spot && !build && !selected && !planPick && !sheet ? quick : undefined;
+  const infoOpen = robberOpen || !!chain || !!quickRes;
   const canBuildNow = myTurn && pub.phase === 'main';
   const buildSpot = async (o: SpotOption) => {
     const action: Action = o.kind === 'road' ? { type: 'buildRoad', edge: o.at } : o.kind === 'settlement' ? { type: 'buildSettlement', vertex: o.at } : { type: 'buildCity', vertex: o.at };
@@ -777,6 +790,26 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
 
       {robberOpen && <RobberCard pub={pub} priv={priv} me={me} pack={pack} onClose={() => setSpot(null)} />}
       {chain && <RoadCard pub={pub} chain={chain} me={me} pack={pack} onClose={() => setSpot(null)} />}
+      {quickRes && (
+        <QuickTrade
+          key={quickRes}
+          pub={pub}
+          priv={priv}
+          me={me}
+          r={quickRes}
+          bans={bans}
+          canAct={canBuildNow}
+          busy={busy}
+          send={send}
+          onMore={(g, w) => {
+            setQuick(undefined);
+            setTradeGive(g);
+            setNeed(w);
+            setSheet('trade');
+          }}
+          onClose={() => setQuick(undefined)}
+        />
+      )}
       {spotInfo && (
         <SpotCard
           options={spotInfo.options}
@@ -883,7 +916,18 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
       )}
 
       <section ref={dockRef} className="dock glass strong">
-        <Hand hand={priv.resources} />
+        <Hand
+          hand={priv.resources}
+          open={quickRes}
+          onPick={(r) => {
+            // выбор места, сброс, чужое предложение — не перебиваем
+            if (pub.phase !== 'main' || showOffer || build || selected || planPick) return;
+            sfx.play('tick');
+            haptic('tap');
+            setSpot(null);
+            setQuick(quickRes === r ? undefined : r);
+          }}
+        />
         <Actions
           pub={pub}
           priv={priv}
@@ -909,9 +953,9 @@ export function PhoneGame({ room, pack }: { room: RoomView; pack: LorePack }) {
       </section>
 
       {/* ─── шторки ─── */}
-      <Sheet open={sheet === 'trade'} onClose={() => { setSheet(null); setNeed(undefined); setTradeSetup(false); }} title={tradeSetup ? L('Настройки обмена', 'Айырбас баптаулары', 'Trade settings') : L('Обмен', 'Алмасу', 'Trade')} bodyClass={myTurn && pub.phase === 'main' ? 'pinned' : ''} right={myTurn && pub.phase === 'main' ? <button className="btn ghost icon" aria-pressed={tradeSetup} onClick={() => setTradeSetup((v) => !v)} aria-label={L('Настройки окна обмена', 'Айырбас терезесінің баптаулары', 'Trade window settings')}><Icon name="sliders" size={20} /></button> : undefined}>
+      <Sheet open={sheet === 'trade'} onClose={() => { setSheet(null); setNeed(undefined); setTradeGive(undefined); setTradeSetup(false); }} title={tradeSetup ? L('Настройки обмена', 'Айырбас баптаулары', 'Trade settings') : L('Обмен', 'Алмасу', 'Trade')} bodyClass={myTurn && pub.phase === 'main' ? 'pinned' : ''} right={myTurn && pub.phase === 'main' ? <button className="btn ghost icon" aria-pressed={tradeSetup} onClick={() => setTradeSetup((v) => !v)} aria-label={L('Настройки окна обмена', 'Айырбас терезесінің баптаулары', 'Trade window settings')}><Icon name="sliders" size={20} /></button> : undefined}>
         {myTurn && pub.phase === 'main' ? (
-          <TradeSheet pub={pub} priv={priv} me={me} send={sendVoid} busy={busy} bans={bans} need={need} setup={tradeSetup} setupDone={() => setTradeSetup(false)} close={() => setSheet(null)} />
+          <TradeSheet pub={pub} priv={priv} me={me} send={sendVoid} busy={busy} bans={bans} need={need} start={tradeGive} setup={tradeSetup} setupDone={() => setTradeSetup(false)} close={() => setSheet(null)} />
         ) : (
           <p className="muted">{L('Торговать можно в свой ход после броска. А пока — заготовь обмен в «Плане»', 'Сауданы өз жүрісіңде, кубик тасталғаннан кейін жасауға болады. Әзірге — «Жоспарда» алмасуды дайында', 'You can trade on your turn after the roll. Until then, prepare a trade in the "Plan"')}</p>
         )}
@@ -1915,7 +1959,7 @@ function TurnBanner({ color }: { color: string }) {
   );
 }
 
-function Hand({ hand }: { hand: ResourceMap }) {
+function Hand({ hand, open, onPick }: { hand: ResourceMap; open?: Resource; onPick: (r: Resource) => void }) {
   const prev = useRef(hand);
   const [bump, setBump] = useState<Partial<Record<Resource, number>>>({});
   useEffect(() => {
@@ -1927,11 +1971,11 @@ function Hand({ hand }: { hand: ResourceMap }) {
   return (
     <div className="hand">
       {RESOURCES.map((r) => (
-        <div key={`${r}-${bump[r] ?? 0}`} className={`rcard ${hand[r] ? '' : 'zero'} ${bump[r] ? 'bump' : ''}`} style={{ ['--rc' as string]: RES_COLOR[r] }}>
+        <button key={`${r}-${bump[r] ?? 0}`} type="button" className={`rcard ${hand[r] ? '' : 'zero'} ${bump[r] ? 'bump' : ''} ${open === r ? 'picked' : ''}`} onClick={() => onPick(r)} aria-label={`${RESOURCE_NAME[r]}: ${hand[r]}. ${L('Обменять', 'Айырбастау', 'Trade')}`} style={{ ['--rc' as string]: RES_COLOR[r] }}>
           <ResIcon r={r} className="e" size={30} />
           <span className="n">{hand[r]}</span>
           <span className="lbl">{RESOURCE_NAME[r]}</span>
-        </div>
+        </button>
       ))}
     </div>
   );
