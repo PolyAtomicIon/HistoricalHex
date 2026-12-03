@@ -8148,3 +8148,16 @@ html[data-theme='light'] .fc-awards { color: #7a5200; }
 .tp-quick button > span, .tp-quick button > b { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; white-space: nowrap; }
 .tp-quick button > b { font-size: 12px; }
 .tp-quick button[aria-pressed='true'] { background: rgba(var(--fg-rgb), 0.18); }
+
+/* Кому: сетка во всю ширину, без прокрутки вбок */
+.tp-to { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
+.tp-to.n1 { grid-template-columns: minmax(0, 1fr); }
+/* шесть долей: трое в ряд, остаток ряда делит ширину поровну */
+.tp-to.n3, .tp-to.n5 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.tp-to.n3 button, .tp-to.n5 button { grid-column: span 2; }
+.tp-to.n5 button:nth-child(n + 4) { grid-column: span 3; }
+.tp-to button { min-width: 0; padding: 0 10px; justify-content: flex-start; }
+.tp-to button > i { flex: none; }
+.tp-to button > span { flex: 1; min-width: 0; max-width: none; text-align: left; }
+.tp-to button > small, .tp-to button > svg, .tp-to button > img { flex: none; }
+.tp-to.n3 button, .tp-to.n5 button { padding: 0 8px; gap: 4px; font-size: 13px; letter-spacing: -0.01em; }

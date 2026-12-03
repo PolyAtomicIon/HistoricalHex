@@ -89,7 +89,7 @@ export function TradeSheet({ pub, priv, me, send, busy, bans = [], need, done }:
           </div>
         </div>
       )}
-      <div className="tp-to" role="group" aria-label={L('Кому предложить', 'Кімге ұсыну', 'Offer to')}>
+      <div className={`tp-to n${opponents.length}`} role="group" aria-label={L('Кому предложить', 'Кімге ұсыну', 'Offer to')}>
         {opponents.map((id) => {
           const on = to.includes(id);
           const banned = bans.includes(id);
