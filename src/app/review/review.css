@@ -691,3 +691,5 @@ html[data-theme='light'] .rv-stories, html[data-theme='light'] .rv-hero { --rv-g
 
 .rv-filters { margin-top: 2px; margin-bottom: 4px; }
 .rv-filters button small { margin-left: 4px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rv-more { width: 100%; min-height: 48px; justify-content: space-between; padding: 0 16px; }
+.rv-moments-page { padding-bottom: calc(var(--safe-b) + 40px); }

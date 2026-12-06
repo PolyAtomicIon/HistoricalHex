@@ -1,7 +1,7 @@
 // Разбор одной партии по ходам: точность решений, переломные точки, ключевые моменты
 // «что было → что лучше» с вариантами выбора и лента всех ходов со временем.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { conn, useConn } from '../../client/conn';
 import { L } from '../../i18n/l';
 import type { Decision, Moment, ReviewGame, ReviewGameRow, TimelineTurn } from '../../review/types';
@@ -27,7 +27,64 @@ export function GamePage({ row, onBack, onStories }: { row: ReviewGameRow; onBac
   const decisions = g?.play?.decisions ?? [];
   const planTurns = new Set((g?.moments ?? []).filter((m) => m.kind === 'plan' && m.severity !== 'good').map((m) => m.turn));
   const moments = [...(g?.moments ?? [])].filter((m) => !(m.kind === 'option' && planTurns.has(m.turn))).sort((a, b) => sevRank(a) - sevRank(b) || a.turn - b.turn);
+  // Все моменты — отдельной страницей; на главной разбора только два самых важных
+  const [allMoments, setAllMoments] = useState(false);
+  const [sev, setSev] = useState<'all' | Moment['severity']>('all');
+  const backTop = useRef(0);
+  const layer = () => document.querySelector('.rv-layer');
+  const openAll = () => {
+    backTop.current = layer()?.scrollTop ?? 0;
+    setAllMoments(true);
+    requestAnimationFrame(() => layer()?.scrollTo(0, 0));
+  };
+  const closeAll = () => {
+    setAllMoments(false);
+    requestAnimationFrame(() => layer()?.scrollTo(0, backTop.current));
+  };
+  const momentCard = (m: Moment, k: number) => (
+    <MomentCard
+      key={k}
+      m={m}
+      decision={m.decision !== undefined ? decisions[m.decision] : undefined}
+      open={openDec === m.decision && m.decision !== undefined}
+      onToggle={() => setOpenDec(openDec === m.decision ? null : (m.decision ?? null))}
+      board={play?.board && m.decision !== undefined ? <MomentBoard play={play} d={decisions[m.decision]} era={row.era} onOpen={(step, d) => setReplay({ step, d })} /> : null}
+    />
+  );
   const opp = row.opponents.map((o) => o.name).join(L(' и ', ' және ', ' and '));
+
+  if (allMoments) {
+    const sevs: ['all' | Moment['severity'], string][] = [
+      ['all', L('Все', 'Барлығы', 'All')],
+      ['mistake', L('Ошибки', 'Қателер', 'Mistakes')],
+      ['missed', L('Упущено', 'Жіберілді', 'Missed')],
+      ['good', L('Удачно', 'Сәтті', 'Good')],
+    ];
+    const shown = moments.filter((m) => sev === 'all' || m.severity === sev);
+    return (
+      <div className="rv-hub rv-moments-page">
+        <div className="rv-hub-h">
+          <button className="rv-back" onClick={closeAll} aria-label={L('Назад к разбору', 'Талдауға қайту', 'Back to the review')}>
+            <Icon name="next" size={20} style={{ transform: 'scaleX(-1)' }} />
+          </button>
+          <h1 className="display">{L('Ключевые моменты', 'Негізгі сәттер', 'Key moments')}</h1>
+        </div>
+        <div className="rv-filters" role="group" aria-label={L('Какие моменты показать', 'Қай сәттерді көрсету', 'Which moments to show')}>
+          {sevs.map(([id, label]) => {
+            const n = id === 'all' ? moments.length : moments.filter((m) => m.severity === id).length;
+            if (!n && id !== 'all') return null;
+            return (
+              <button key={id} className={sev === id ? 'on' : ''} aria-pressed={sev === id} onClick={() => setSev(id)}>
+                {label} <small>{n}</small>
+              </button>
+            );
+          })}
+        </div>
+        <section className="rv-sec">{shown.map(momentCard)}</section>
+        {replay && play && <ReplayViewer play={play} era={row.era} start={replay.step} focusDecision={replay.d} onClose={() => setReplay(null)} />}
+      </div>
+    );
+  }
 
   return (
     <div className="rv-page">
@@ -89,16 +146,13 @@ export function GamePage({ row, onBack, onStories }: { row: ReviewGameRow; onBac
       {moments.length > 0 && (
         <section className="rv-sec">
           <span className="rv-lbl">{L('Ключевые моменты', 'Негізгі сәттер', 'Key moments')}</span>
-          {moments.map((m, k) => (
-            <MomentCard
-              key={k}
-              m={m}
-              decision={m.decision !== undefined ? decisions[m.decision] : undefined}
-              open={openDec === m.decision && m.decision !== undefined}
-              onToggle={() => setOpenDec(openDec === m.decision ? null : (m.decision ?? null))}
-              board={play?.board && m.decision !== undefined ? <MomentBoard play={play} d={decisions[m.decision]} era={row.era} onOpen={(step, d) => setReplay({ step, d })} /> : null}
-            />
-          ))}
+          {moments.slice(0, 2).map(momentCard)}
+          {moments.length > 2 && (
+            <button className="btn rv-more" onClick={openAll}>
+              {L('Все моменты · {n}', 'Барлық сәттер · {n}', 'All moments · {n}', { n: moments.length })}
+              <Icon name="next" size={18} />
+            </button>
+          )}
         </section>
       )}
 
