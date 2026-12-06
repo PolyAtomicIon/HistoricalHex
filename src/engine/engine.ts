@@ -90,6 +90,11 @@ function run(state: GameState, body: (s: GameState, events: GameEvent[]) => void
   }
 }
 
+/** Событие не из хода игрока (например, человек сел вместо бота) — в общий журнал партии. */
+export function appendEvents(s: GameState, events: GameEvent[]): void {
+  appendLog(s, events);
+}
+
 function appendLog(s: GameState, events: GameEvent[]): void {
   for (const e of events) {
     s.logSeq += 1;

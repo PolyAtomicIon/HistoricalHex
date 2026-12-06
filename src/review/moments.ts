@@ -417,6 +417,7 @@ export function analyzeMoments(segAll: LogLine[], board: Board, g: FinishedLike,
     timeline.push(cur);
   };
   const act = (a: TimelineAct) => cur?.acts.push(a);
+  let joined: { turn: number; bot: string } | undefined;
   const addGain = (m: Partial<ResourceMap> | undefined) => {
     if (!cur || !m) return;
     const gsum: ResCount = { ...(cur.gained ?? {}) };
@@ -829,6 +830,11 @@ export function analyzeMoments(segAll: LogLine[], board: Board, g: FinishedLike,
           act({ a: 'left', at: sec(t) });
         }
         break;
+      case 'seatTaken':
+        // человек сел вместо бота: в ленте — у любого игрока; мне — разбор только с этого хода
+        act({ a: 'joined', at: sec(t), bot: String(e.bot ?? '') });
+        if (mine) joined = { turn, bot: String(e.bot ?? '') };
+        break;
       case 'playerReturned':
         if (mine) {
           away = false;
@@ -980,9 +986,19 @@ export function analyzeMoments(segAll: LogLine[], board: Board, g: FinishedLike,
       turning.push({ code: 'firstCity', ...(myCity !== undefined ? { round: round(myCity) } : {}), ...(oppCity ? { oppRound: round(oppCity.turn), by: ref(oppCity.pid) } : {}) });
   }
 
-  const gaps = decisions.map((d) => (d.doneLater ? 0 : d.gap));
+  // Сел вместо бота: ходы бота — не мои ошибки, в разбор не идут
+  if (joined) {
+    const from = joined.turn;
+    for (const tl of timeline) if (tl.me && tl.turn < from) tl.away = true;
+    const early = new Set(decisions.flatMap((d, k) => (d.turn < from ? [k] : [])));
+    for (let k = moments.length - 1; k >= 0; k--) if (moments[k].turn < from) moments.splice(k, 1);
+    for (const tl of timeline) if (tl.decisions) tl.decisions = tl.decisions.filter((k) => !early.has(k));
+  }
+  const from = joined?.turn ?? -1;
+  const counted = decisions.filter((d) => d.turn >= from);
+  const gaps = counted.map((d) => (d.doneLater ? 0 : d.gap));
   const accuracy: PlayAccuracy = {
-    decisions: decisions.length,
+    decisions: counted.length,
     best: gaps.filter((x) => x < 2).length,
     avgGap: gaps.length ? r1(gaps.reduce((a, b) => a + b, 0) / gaps.length) : 0,
     handExact: !handEverInexact,
@@ -997,6 +1013,7 @@ export function analyzeMoments(segAll: LogLine[], board: Board, g: FinishedLike,
       board: { layout: board.layout, hexes: board.hexes.map((h) => ({ id: h.id, q: h.q, r: h.r, terrain: h.terrain, ...(h.number ? { number: h.number } : {}) })), harbors: (board.harbors ?? []).map((h) => ({ edge: h.edge, type: h.type })), ...(robber0 ? { robber: robber0 } : {}) },
       steps,
       seats: g.players.map((x) => ref(x.pid)),
+      ...(joined ? { joined } : {}),
     },
     finalHand: { ...my.lo },
     finalCards: Object.fromEntries(Object.entries(hands).map(([p, h]) => [p, h.total])),

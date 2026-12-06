@@ -422,7 +422,8 @@ wss.on('connection', (ws: WebSocket, req) => {
       case 'takeSeat': {
         if (!room) throw new Error('Сначала открой комнату');
         if (typeof msg.pid !== 'string' || typeof msg.name !== 'string') throw new Error('Плохой запрос');
-        room.takeBotSeat(seat ?? me, msg.pid, msg.name);
+        const host = findProfile(room.hostId);
+        room.takeBotSeat(seat ?? me, msg.pid, msg.name, !!host?.friends?.includes(profileIdOf(me)));
         return;
       }
       case 'friends':
@@ -455,6 +456,12 @@ wss.on('connection', (ws: WebSocket, req) => {
         const who = me;
         const devs = myDevices(who);
         const games = [...rooms.values()]
+          .filter((x) => {
+            // Ведущий решает, кому партия видна в ленте; свою видно всегда
+            const listed = x.settings.listed ?? 'anyone';
+            if (listed === 'anyone' || x.isSeated(x.seatFor(who, devs))) return true;
+            return listed === 'friends' && !!findProfile(x.hostId)?.friends?.includes(profileIdOf(who));
+          })
           .map((x) => {
             const g = x.liveSummary(x.seatFor(who, devs));
             if (!g || !fr.size) return g;

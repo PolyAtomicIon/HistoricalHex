@@ -224,6 +224,8 @@ export function eventText(e: GameEvent, name: Names): string | null {
         '{p} was removed — a bot ({level}) plays instead',
         { p: name(e.player), level: botLevelText(e.level) },
       );
+    case 'seatTaken':
+      return L('{p} садится вместо бота {b}', '{p} {b} ботының орнына отырады', '{p} takes the seat of bot {b}', { p: name(e.player), b: e.bot });
     case 'playerReturned':
       return L('{p} возвращается в игру', '{p} ойынға оралады', '{p} returns to the game', { p: name(e.player) });
     case 'gameWon':

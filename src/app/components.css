@@ -8222,3 +8222,67 @@ button.rcard:active { transform: scale(0.96); }
 .qt-step button:disabled { opacity: 0.25; }
 .qt-go { display: grid; grid-template-columns: 1fr 1fr 52px; gap: 6px; }
 .qt-go .btn { min-height: 50px; min-width: 0; padding: 0 6px; gap: 5px; font-size: 15px; white-space: nowrap; }
+
+/* ─── Зритель: сводка стола ─── */
+.tw-info { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px 0 12px; border: 0; border-radius: 999px; background: rgba(var(--fg-rgb), 0.08); color: var(--ink); font: inherit; font-weight: 700; font-size: 15px; cursor: pointer; flex: none; }
+.tvi-players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.tvi-players li { padding: 10px 12px; border-radius: var(--r-md); background: rgba(var(--fg-rgb), 0.05); }
+.tvi-players li.turn { background: rgba(var(--fg-rgb), 0.1); }
+.tvi-head { display: flex; align-items: center; gap: 8px; }
+.tvi-head .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--pc); flex: none; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.6); }
+.tvi-head b.grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }
+.tvi-aw { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #f2c14e; color: #2a1d00; flex: none; }
+.tvi-vp { font-size: 22px; min-width: 30px; text-align: right; font-variant-numeric: tabular-nums; }
+.tvi-nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0 6px; }
+.tvi-num { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 2px; border-radius: 10px; background: rgba(var(--fg-rgb), 0.05); color: var(--ink-2); }
+.tvi-num b { font-size: 17px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.tvi-num small { font-size: 11px; color: var(--ink-3); text-align: center; line-height: 1.15; }
+.tvi-line { margin: 2px 0 0; line-height: 1.35; }
+.tvi-sub { margin: 4px 0 8px; }
+.tvi-dice { display: grid; grid-template-columns: repeat(11, 1fr); gap: 4px; height: 150px; margin-bottom: 14px; }
+.tvi-col { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+.tvi-col small { font-size: 11px; color: var(--ink-3); height: 14px; font-variant-numeric: tabular-nums; }
+.tvi-col b { font-size: 13px; font-variant-numeric: tabular-nums; }
+.tvi-bar-box { position: relative; flex: 1; width: 100%; }
+.tvi-bar { position: absolute; left: 12%; right: 12%; bottom: 0; border-radius: 4px 4px 1px 1px; background: rgba(var(--fg-rgb), 0.35); }
+.tvi-col.seven .tvi-bar { background: rgba(220, 80, 70, 0.75); }
+.tvi-col.last b { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.tvi-col.last:not(.seven) .tvi-bar { background: rgba(var(--fg-rgb), 0.8); }
+.tvi-exp { position: absolute; left: 0; right: 0; height: 2px; margin-bottom: -1px; background: rgba(var(--fg-rgb), 0.7); }
+
+/* ─── Зритель на телефоне: шапка без обрезки ─── */
+.tv-era-now { display: none; }
+@media (max-width: 900px) {
+  .tv-era { gap: 10px; }
+  .tv-era > div:not(.tv-era-now) { flex: 1; min-width: 0; }
+  .tv-era > div:not(.tv-era-now) b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tv-era-now { display: flex; flex-direction: column; align-items: flex-end; flex: none; line-height: 1.1; }
+  .tv-era-now b { display: inline-flex; align-items: center; gap: 4px; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .tv-era-now b.seven { color: #ff8a7a; }
+  .tv-era-now b.old { opacity: 0.5; }
+}
+@media (max-width: 700px) {
+  .tv .tv-left .tv-era { padding: 6px 12px 6px 8px; }
+  .tv .tv-left .tv-era .art-icon, .tv .tv-left .tv-era img { width: 30px; height: 30px; }
+  .tv .tv-left .tv-players { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); overflow: visible; gap: 6px; padding: 0; margin: 0; }
+  .tv .tv-left .tv-player, .tv .tv-left .tv-player.turn { padding: 6px 8px; gap: 6px; transform: none; min-width: 0; }
+  .tv .tv-left .tv-player.turn { background: rgba(255, 255, 255, 0.2); }
+  .tv .tv-left .tv-player .dot { width: 10px; height: 10px; }
+  .tv .tv-left .tv-player .t { font-size: 13px; }
+  .tv .tv-left .tv-player .t .faint { display: none; }
+  .tv .tv-left .tv-player .tvp-stats { display: flex; gap: 6px; font-size: 11px; line-height: 1.2; }
+  .tv .tv-left .tv-player .tvp-stats .stat:nth-child(n + 3) { display: none; }
+  .tv .tv-left .tv-player .tvp-stats svg { width: 11px; height: 11px; }
+  .tv .tv-left .tv-vp { font-size: 18px; min-width: 0; }
+  .tv .tv-left .tv-aw { display: none; }
+  .tw-info span { display: none; }
+  .tw-info { width: 44px; padding: 0; justify-content: center; }
+}
+@media (min-width: 380px) and (max-width: 700px) {
+  .tw-info span { display: inline; }
+  .tw-info { width: auto; padding: 0 14px 0 12px; }
+}
+
+/* Лобби на iPhone: дети колонки не сжимаются (иначе скролла нет), снизу запас под кнопку и home-индикатор */
+.lobby-col { height: 100%; max-height: 100%; min-height: 0; padding-bottom: calc(var(--safe-b) + 150px); }
+.lobby-col > * { flex-shrink: 0; }

@@ -82,6 +82,8 @@ export function feedItem(e: GameEvent, key: number, pack: LorePack, name: (id?: 
       return { key, who: e.player, icon: 'army', text: pack.bonuses.largestArmy, gold: true };
     case 'playerLeft':
       return { key, who: e.player, icon: 'bot', text: L('играет бот', 'бот ойнайды', 'bot plays') };
+    case 'seatTaken':
+      return { key, who: e.player, icon: 'door', text: L('сел вместо бота {b}', '{b} ботының орнына отырды', 'took the seat of bot {b}', { b: e.bot }) };
     case 'playerReturned':
       return { key, who: e.player, icon: 'door', text: L('вернулся', 'оралды', 'is back') };
     case 'gameWon':

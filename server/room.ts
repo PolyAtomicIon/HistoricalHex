@@ -1,7 +1,7 @@
 // Комната на сервере: единственный источник правды. Движок правил и боты работают здесь.
 
 import type { Action, BotLevel, GameEvent, GameState, HostAction, PlayerColor, PlayerId, Rng } from '../src/engine';
-import {
+import { appendEvents,
   MAX_PLAYERS,
   MIN_PLAYERS,
   PLAYER_COLORS,
@@ -18,7 +18,7 @@ import type { BotMemory } from '../src/bots';
 import { BOT_NAMES, botsToAct, decide, HUMAN_TRADE_MS } from '../src/bots';
 import { pickPersona } from './personas';
 import type { DiceSource, LiveGame, RoomSettings, RoomStatus, RoomView, Seat, ServerMsg } from '../src/proto';
-import { DEFAULT_SETTINGS, OFFLINE_BOT_LEVEL, PACE_K, PLAN_MAX_LINES, REACTIONS, sanitizePlan } from '../src/proto';
+import { DEFAULT_SETTINGS, OFFLINE_BOT_LEVEL, PACE_K, SEAT_POLICIES, PLAN_MAX_LINES, REACTIONS, sanitizePlan } from '../src/proto';
 import type { PlanStep } from '../src/app/planner';
 import { RandomOrgDice } from '../src/net/randomOrg';
 
@@ -303,7 +303,10 @@ export class Room {
   }
 
   /** Живой человек садится на место бота посреди партии: бот уходит, его постройки и карты — человеку. */
-  takeBotSeat(me: PlayerId, pid: PlayerId, name: string): void {
+  takeBotSeat(me: PlayerId, pid: PlayerId, name: string, friendOfHost = false): void {
+    const policy = this.settings.seatTakeover ?? 'off';
+    if (policy === 'off') throw new Error('Ведущий не разрешил занимать места ботов');
+    if (policy === 'friends' && !friendOfHost) throw new Error('Места ботов могут занять только друзья ведущего');
     if (this.status !== 'playing' || !this.state) throw new Error('Занять место бота можно только во время партии');
     if (this.kicked.has(me)) throw new Error('Ведущий убрал тебя из этой игры');
     if (this.seats.has(me)) throw new Error('Ты уже за столом');
@@ -320,6 +323,10 @@ export class Room {
     if (pl) {
       this.state = { ...st, players: { ...st.players, [me]: { ...pl, name: clean, bot: undefined } } };
     }
+    // В журнал партии и всем на экран: с какого хода играет человек
+    const took: GameEvent = { type: 'seatTaken', player: me, bot: seat.name, turn: st.turn };
+    appendEvents(this.state, [took]);
+    this.sendEvents([took]);
     const now = Date.now();
     if (this.waitingSince.has(me)) this.waitingSince.set(me, now);
     this.changed();
@@ -372,8 +379,10 @@ export class Room {
     }
     if (patch.autoRoll !== undefined) next.autoRoll = !!patch.autoRoll;
     if (patch.pace && patch.pace in PACE_K) next.pace = patch.pace;
+    if (patch.seatTakeover && SEAT_POLICIES.includes(patch.seatTakeover)) next.seatTakeover = patch.seatTakeover;
+    if (patch.listed && SEAT_POLICIES.includes(patch.listed)) next.listed = patch.listed;
     if (this.status !== 'lobby') {
-      this.settings = { ...this.settings, turnSeconds: next.turnSeconds, autoRoll: next.autoRoll, pace: next.pace };
+      this.settings = { ...this.settings, turnSeconds: next.turnSeconds, autoRoll: next.autoRoll, pace: next.pace, seatTakeover: next.seatTakeover, listed: next.listed };
       if (patch.freeTrade !== undefined && this.state && this.state.phase !== 'finished') {
         this.settings.freeTrade = !!patch.freeTrade;
         // открытые предложения «на что угодно» без правила теряют смысл — снимаем вместе с ним

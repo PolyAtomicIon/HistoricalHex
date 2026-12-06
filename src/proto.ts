@@ -34,7 +34,14 @@ export interface RoomSettings {
   vpNextTurn?: boolean;
   /** Свободный обмен: «на что угодно» и встречные без карт на руке. Меняется и посреди партии. */
   freeTrade?: boolean;
+  /** Кто может сесть вместо бота посреди партии: никто (по умолчанию), друзья ведущего, все. */
+  seatTakeover?: SeatPolicy;
+  /** Кому видна идущая партия в ленте на главной. По PIN зайти посмотреть может любой. */
+  listed?: SeatPolicy;
 }
+
+export type SeatPolicy = 'off' | 'friends' | 'anyone';
+export const SEAT_POLICIES: SeatPolicy[] = ['off', 'friends', 'anyone'];
 
 export type Pace = 'calm' | 'normal' | 'fast' | 'turbo';
 /** Множитель пауз для каждого темпа. */

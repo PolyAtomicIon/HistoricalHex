@@ -24,6 +24,7 @@ import { tableHarvest } from './income';
 import type { PublicState, Resource } from '../engine';
 import { L } from '../i18n/l';
 import { TableResults } from './TableResults';
+import { TvInfo } from './TvInfo';
 
 
 /** Урожай стола: что в достатке / в дефиците и кто что получит на каждом числе. */
@@ -120,7 +121,7 @@ function Res({ list }: { list: FeedRes[] }) {
 }
 
 export function Tv({ room, pack, screen = true }: { room: RoomView; pack: LorePack; screen?: boolean }) {
-  const [panel, setPanel] = useState<null | 'host' | 'claim' | 'react'>(null);
+  const [panel, setPanel] = useState<null | 'host' | 'claim' | 'react' | 'info'>(null);
   // Итоги стола на весь экран, когда партия окончена; можно убрать и посмотреть на карту
   const [finalShut, setFinalShut] = useState(false);
   // Зритель реагирует не чаще раза в 4 секунды (сервер тоже следит)
@@ -190,8 +191,18 @@ export function Tv({ room, pack, screen = true }: { room: RoomView; pack: LorePa
               {pack.years} · PIN {room.pin}
             </div>
           </div>
+          {/* На телефоне правой колонки нет — ход и кубики здесь, одной строкой */}
+          <div className="tv-era-now" style={{ ['--pc' as string]: PLAYER_HEX[pub.players[current].color] }}>
+            <small className="faint">{pub.phase === 'finished' ? L('Конец', 'Соңы', 'End') : pub.turn ? L('Ход {n}', '{n}-жүріс', 'Turn {n}', { n: pub.turn }) : L('Расстановка', 'Орналастыру', 'Setup')}</small>
+            {pub.dice && pub.phase !== 'setup' && (
+              <b className={`display ${pub.dice[0] + pub.dice[1] === 7 ? 'seven' : ''} ${pub.phase === 'roll' ? 'old' : ''}`} aria-label={L('Кубики: {n}', 'Сүйектер: {n}', 'Dice: {n}', { n: pub.dice[0] + pub.dice[1] })}>
+                <Icon name="dice" size={15} />
+                {pub.dice[0] + pub.dice[1]}
+              </b>
+            )}
+          </div>
         </div>
-        <div className="tv-players">
+        <div className="tv-players" style={{ ['--n' as string]: pub.order.length > 4 ? 3 : 2 }}>
           {pub.order.map((id) => {
             const p = pub.players[id];
             return (
@@ -207,7 +218,7 @@ export function Tv({ room, pack, screen = true }: { room: RoomView; pack: LorePa
                     {p.name}
                     {!room.online[id] && !p.bot && <span className="faint small"> · {L('не в сети', 'желіде емес', 'offline')}</span>}
                   </div>
-                  <div className="faint small">
+                  <div className="faint small tvp-stats">
                     <span className="stat"><Icon name="hand" size={14} />{p.resourceCount}</span>
                     <span className="stat"><Icon name="cards" size={14} />{p.devCardCount}</span>
                     <span className="stat"><Icon name="road" size={14} />{p.roadLength}</span>
@@ -321,6 +332,11 @@ export function Tv({ room, pack, screen = true }: { room: RoomView; pack: LorePa
         >
           <Icon name={muted ? 'mute' : 'sound'} size={18} />
         </button>
+        {(screen || room.seated) && (
+          <button onClick={() => setPanel('info')} aria-label={L('Сводка стола', 'Үстел жиынтығы', 'Table summary')} title={L('Сводка стола', 'Үстел жиынтығы', 'Table summary')}>
+            <Icon name="stats" size={18} />
+          </button>
+        )}
         {room.isHost && (
           <button onClick={() => setPanel('host')} aria-label={L('Ведущий', 'Жүргізуші', 'Host')} title={L('Ведущий', 'Жүргізуші', 'Host')}>
             <Icon name="crown" size={18} />
@@ -347,6 +363,10 @@ export function Tv({ room, pack, screen = true }: { room: RoomView; pack: LorePa
           <button className={`tw-react ${cooling ? 'cool' : ''}`} disabled={cooling} onClick={() => setPanel('react')} aria-label={L('Реакция', 'Реакция', 'Reaction')}>
             <Icon name="smile" size={20} />
             {cooling && <i key={coolUntil} className="tw-ring" />}
+          </button>
+          <button className="tw-info" onClick={() => setPanel('info')} aria-label={L('Сводка стола', 'Үстел жиынтығы', 'Table summary')}>
+            <Icon name="stats" size={18} />
+            <span>{L('Стол', 'Үстел', 'Table')}</span>
           </button>
           {pub.phase !== 'finished' && (
             <button className="btn small-act" onClick={() => setPanel('claim')}>
@@ -392,6 +412,10 @@ export function Tv({ room, pack, screen = true }: { room: RoomView; pack: LorePa
         />
       </Sheet>
 
+      <Sheet open={panel === 'info'} onClose={() => setPanel(null)} title={L('Сводка стола', 'Үстел жиынтығы', 'Table summary')} description={L('Открытая статистика — скрытые карты не видны', 'Ашық статистика — жасырын карталар көрінбейді', 'Public stats — hidden cards stay hidden')}>
+        <TvInfo pub={pub} pack={pack} log={fx.log} />
+      </Sheet>
+
       <Sheet open={panel === 'host'} onClose={() => setPanel(null)} title={L('Ведущий', 'Жүргізуші', 'Host')}>
         <div className="stack">
           {pub.phase !== 'finished' && (
@@ -428,9 +452,9 @@ export function Tv({ room, pack, screen = true }: { room: RoomView; pack: LorePa
             {L('Занять место', 'Орынды алу', 'Take seat')}
           </button>
           <p className="faint small">{L('Вернуться на своё место: введи имя, под которым играешь (старое устройство должно быть не в сети).', 'Өз орныңа оралу: ойнап жүрген атыңды енгіз (ескі құрылғы желіде болмауы керек).', 'To return to your seat, enter the name you play under (the old device must be offline).')}</p>
-          {room.lobby.some((x) => x.bot) && (
+          {room.lobby.some((x) => x.bot) && (room.settings.seatTakeover ?? 'off') !== 'off' && (
             <>
-              <div className="label">{L('Или замени бота — его постройки и карты станут твоими', 'Немесе ботты ауыстыр — оның құрылыстары мен карталары сенікі болады', 'Or replace a bot — its buildings and cards become yours')}</div>
+              <div className="label">{room.settings.seatTakeover === 'friends' ? L('Ты друг ведущего? Замени бота — его постройки и карты станут твоими', 'Жүргізушінің досысың ба? Ботты ауыстыр — оның құрылыстары мен карталары сенікі болады', 'Friend of the host? Replace a bot — its buildings and cards become yours') : L('Или замени бота — его постройки и карты станут твоими', 'Немесе ботты ауыстыр — оның құрылыстары мен карталары сенікі болады', 'Or replace a bot — its buildings and cards become yours')}</div>
               <div className="list">
                 {room.lobby
                   .filter((x) => x.bot)

@@ -20,7 +20,7 @@ export function GamePage({ row, onBack, onStories }: { row: ReviewGameRow; onBac
   }, [status, row.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const g = reviews?.[row.id]?.games[0];
   const [openDec, setOpenDec] = useState<number | null>(null);
-  const [allTurns, setAllTurns] = useState(false);
+  const [filter, setFilter] = useState<TurnFilter>('mine');
   const [replay, setReplay] = useState<{ step: number; d?: Decision } | null>(null);
   const play = g?.play;
   const stepsUpTo = (turn: number) => (play?.steps ?? []).filter((x) => x[0] <= turn).length;
@@ -55,6 +55,11 @@ export function GamePage({ row, onBack, onStories }: { row: ReviewGameRow; onBac
         </div>
       </header>
 
+      {play?.joined && (
+        <p className="rv-cap">
+          {L('Ты сел вместо бота {b} на ходу {t}. До этого за тебя играл бот — разбор с твоего первого хода.', 'Сен {t}-жүрісте {b} ботының орнына отырдың. Оған дейін бот ойнады — талдау сенің бірінші жүрісіңнен.', 'You took the seat of bot {b} on turn {t}. A bot played it before; the review starts from your first turn.', { b: play.joined.bot, t: play.joined.turn })}
+        </p>
+      )}
       {!g && <p className="rv-cap">{row.full ? L('Разбираем партию по ходам…', 'Ойынды жүрістер бойынша талдап жатырмыз…', 'Breaking the game down move by move…') : L('Для этой партии нет подробного лога — только итог.', 'Бұл ойынның толық журналы жоқ — тек нәтиже.', 'No detailed log for this game, only the result.')}</p>}
 
       {g?.accuracy && (
@@ -99,15 +104,21 @@ export function GamePage({ row, onBack, onStories }: { row: ReviewGameRow; onBac
 
       {g?.play && (
         <section className="rv-sec">
-          <div className="rv-sec-row">
-            <span className="rv-lbl">{L('Ход за ходом', 'Жүріс артынан жүріс', 'Move by move')}</span>
-            <button className="rv-link" onClick={() => setAllTurns((x) => !x)}>
-              {allTurns ? L('Только мои ходы', 'Тек менің жүрістерім', 'Only my turns') : L('Показать ходы соперников', 'Қарсылас жүрістерін көрсету', 'Show opponents’ turns')}
-            </button>
+          <span className="rv-lbl">{L('Ход за ходом', 'Жүріс артынан жүріс', 'Move by move')}</span>
+          <div className="rv-filters" role="group" aria-label={L('Какие ходы показать', 'Қай жүрістерді көрсету', 'Which turns to show')}>
+            {TURN_FILTERS().map(([id, label]) => {
+              const n = g.play!.timeline.filter((t) => turnMatch(t, id, decisions)).length;
+              if (!n && id !== 'mine' && id !== 'all') return null;
+              return (
+                <button key={id} className={filter === id ? 'on' : ''} aria-pressed={filter === id} onClick={() => setFilter(id)}>
+                  {label} <small>{n}</small>
+                </button>
+              );
+            })}
           </div>
           <ol className="rv-timeline">
             {g.play.timeline
-              .filter((t) => allTurns || t.me)
+              .filter((t) => turnMatch(t, filter, decisions))
               .map((t, i) => (
                 <TurnRow key={`${t.turn}-${t.who.seat}-${i}`} t={t} decisions={(t.decisions ?? []).map((i) => [i, decisions[i]] as const)} openDec={openDec} setOpenDec={setOpenDec} onBoard={play?.board ? () => setReplay({ step: stepsUpTo(t.turn) }) : undefined} />
               ))}
@@ -117,6 +128,40 @@ export function GamePage({ row, onBack, onStories }: { row: ReviewGameRow; onBac
       {replay && play && <ReplayViewer play={play} era={row.era} start={replay.step} focusDecision={replay.d} onClose={() => setReplay(null)} />}
     </div>
   );
+}
+
+type TurnFilter = 'mine' | 'all' | 'flag' | 'build' | 'trade' | 'robber' | 'seven' | 'others';
+const TURN_FILTERS = (): [TurnFilter, string][] => [
+  ['mine', L('Мои', 'Менікі', 'Mine')],
+  ['flag', L('Был ход сильнее', 'Күштірек жүріс болды', 'Better move existed')],
+  ['build', L('Стройка', 'Құрылыс', 'Building')],
+  ['trade', L('Обмены', 'Айырбастар', 'Trades')],
+  ['robber', L('Разбойник', 'Қарақшы', 'Robber')],
+  ['seven', L('Семёрки', 'Жетілер', 'Sevens')],
+  ['others', L('Соперники', 'Қарсыластар', 'Opponents')],
+  ['all', L('Все', 'Барлығы', 'All')],
+];
+/** Ход подходит под быстрый фильтр ленты. */
+function turnMatch(t: TimelineTurn, f: TurnFilter, decisions: Decision[]): boolean {
+  const has = (...k: string[]) => t.acts.some((a) => k.includes(a.a));
+  switch (f) {
+    case 'all':
+      return true;
+    case 'mine':
+      return t.me;
+    case 'others':
+      return !t.me;
+    case 'flag':
+      return t.me && (t.decisions ?? []).some((i) => decisions[i] && decisions[i].gap >= 6 && !decisions[i].doneLater);
+    case 'build':
+      return has('road', 'settlement', 'city', 'dev');
+    case 'trade':
+      return has('trade', 'bank');
+    case 'robber':
+      return has('robber') || (t.acts.some((a) => a.a === 'play' && a.card === 'knight'));
+    case 'seven':
+      return t.total === 7;
+  }
 }
 
 const sevRank = (m: Moment) => (m.severity === 'mistake' ? 0 : m.severity === 'missed' ? 1 : 2);

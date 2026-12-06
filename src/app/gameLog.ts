@@ -132,6 +132,8 @@ export function logText(e: GameEvent, c: LogCtx): Omit<LogEntry, 'key'> | null {
       return { text: L('{p} пропускает ход', '{p} жүрісін өткізеді', '{p} skips the turn', { p: n(e.player) }), who: e.player };
     case 'playerLeft':
       return { text: L('{p} вышел — играет бот', '{p} шықты — бот ойнайды', '{p} left — a bot plays', { p: n(e.player) }), who: e.player };
+    case 'seatTaken':
+      return { text: L('{p} сел вместо бота {b} на ходу {t}', '{p} {t}-жүрісте {b} ботының орнына отырды', '{p} took the seat of bot {b} on turn {t}', { p: n(e.player), b: e.bot, t: e.turn }), who: e.player };
     case 'playerReturned':
       return { text: L('{p} вернулся', '{p} оралды', '{p} is back', { p: n(e.player) }), who: e.player };
     case 'gameWon':

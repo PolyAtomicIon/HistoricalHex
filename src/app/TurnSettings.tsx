@@ -1,6 +1,6 @@
 // Настройки ведущего: время на ход и автобросок. В лобби и посреди партии (меню → Ведущий).
 
-import type { Pace, RoomSettings } from '../proto';
+import type { Pace, RoomSettings, SeatPolicy } from '../proto';
 import { conn } from '../client/conn';
 import { Icon } from './icons';
 import { L } from '../i18n/l';
@@ -17,6 +17,12 @@ const paceHint = (): Record<Pace, string> => ({
   fast: L('Короткие паузы — для тех, кто уже знает игру.', 'Қысқа үзілістер — ойынды білетіндерге.', 'Short pauses, for players who know the game.'),
   turbo: L('Всё сразу: боты ходят мгновенно, кубики и заставки короткие. Сцена налёта — только на общем экране.', 'Бәрі бірден: боттар лезде жүреді, сүйек пен заставкалар қысқа. Шабуыл көрінісі — тек ортақ экранда.', 'Everything at once: bots move instantly, dice and intros are short. Raid scenes play only on the shared screen.'),
 });
+
+const policies = (): [SeatPolicy, string][] => [
+  ['off', L('Никто', 'Ешкім', 'Nobody')],
+  ['friends', L('Мои друзья', 'Достарым', 'My friends')],
+  ['anyone', L('Все', 'Барлығы', 'Anyone')],
+];
 
 const fmt = (s: number) =>
   s <= 0
@@ -74,6 +80,30 @@ export function TurnSettings({ settings, editable }: { settings: RoomSettings; e
         </span>
         <span className={`switch ${settings.autoRoll ? 'on' : ''}`} aria-hidden />
       </button>
+      <div className="label">{L('Сесть вместо бота посреди партии', 'Ойын ортасында боттың орнына отыру', 'Take a bot’s seat mid-game')}</div>
+      <div className="seg" role="group">
+        {policies().map(([v, label]) => (
+          <button key={v} disabled={!editable} aria-pressed={(settings.seatTakeover ?? 'off') === v} onClick={() => set({ seatTakeover: v })}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="faint small">
+        {(settings.seatTakeover ?? 'off') === 'off'
+          ? L('Места ботов никто не займёт — боты доиграют сами.', 'Бот орындарын ешкім алмайды — боттар өздері ойнап бітіреді.', 'Nobody can take a bot’s seat; the bots play to the end.')
+          : settings.seatTakeover === 'friends'
+            ? L('Твои друзья могут зайти по PIN и сесть вместо бота с его картами и постройками.', 'Достарың PIN арқылы кіріп, боттың орнына оның карталары мен құрылыстарымен отыра алады.', 'Your friends can join by PIN and take a bot’s seat with its cards and buildings.')
+            : L('Любой, кто знает PIN, может сесть вместо бота с его картами и постройками.', 'PIN білетін кез келген адам боттың орнына отыра алады.', 'Anyone with the PIN can take a bot’s seat with its cards and buildings.')}
+      </p>
+      <div className="label">{L('Кому видна партия в ленте', 'Ойын лентада кімге көрінеді', 'Who sees the game in the feed')}</div>
+      <div className="seg" role="group">
+        {policies().map(([v, label]) => (
+          <button key={v} disabled={!editable} aria-pressed={(settings.listed ?? 'anyone') === v} onClick={() => set({ listed: v })}>
+            {v === 'off' ? L('Только нам', 'Тек бізге', 'Only us') : label}
+          </button>
+        ))}
+      </div>
+      <p className="faint small">{L('Посмотреть по PIN может любой — лента только решает, кому игра попадётся на главной.', 'PIN арқылы кез келген адам көре алады — лента тек басты бетте кімге шығатынын шешеді.', 'Anyone with the PIN can watch; this only decides who finds the game on the home screen.')}</p>
       <button className="item" disabled={!editable} onClick={() => set({ freeTrade: !settings.freeTrade })}>
         <Icon name="trade" />
         <span className="grow">

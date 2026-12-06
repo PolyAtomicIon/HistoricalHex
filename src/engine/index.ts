@@ -6,7 +6,7 @@ export * from './events';
 export * from './actions';
 export * from './state';
 export * from './views';
-export { applyAction, applyHostAction, stealCandidates, RuleError } from './engine';
+export { appendEvents, applyAction, applyHostAction, stealCandidates, RuleError } from './engine';
 export type { ActionResult } from './engine';
 export * from './board/geometry';
 export * from './board/generate';

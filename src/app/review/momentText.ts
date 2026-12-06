@@ -382,6 +382,8 @@ export function actText(a: TimelineAct): string {
       return L('вышел, ходит бот', 'шықты, бот жүреді', 'left, a bot plays');
     case 'returned':
       return L('вернулся', 'оралды', 'returned');
+    case 'joined':
+      return L('сел вместо бота {b}', '{b} ботының орнына отырды', 'took the seat of bot {b}', { b: a.bot });
     case 'won':
       return L('победа', 'жеңіс', 'victory');
   }

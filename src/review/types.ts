@@ -404,6 +404,7 @@ export type TimelineAct =
   | { a: 'discard'; at: number; count: number }
   | { a: 'award'; at: number; award: 'longestRoad' | 'largestArmy'; to?: PlayerRef; size: number }
   | { a: 'left' | 'returned'; at: number }
+  | { a: 'joined'; at: number; bot: string }
   | { a: 'won'; at: number; points: number };
 
 /** Один ход ленты. Мой ход — всё, что я сделал; чужой — только важное (постройки, разбойник, награды, сделки со мной). */
@@ -482,6 +483,8 @@ export interface GamePlay {
   steps?: ReplayStep[];
   /** Игроки по seat (для цветов и подписей на поле). */
   seats?: PlayerRef[];
+  /** Я сел на место бота посреди партии: с какого хода играл сам. Раньше за меня ходил бот. */
+  joined?: { turn: number; bot: string };
 }
 
 // ───────────────────────── план хода и живой тренер ─────────────────────────
