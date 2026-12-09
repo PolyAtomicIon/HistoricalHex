@@ -214,7 +214,7 @@ export type ServerMsg =
   | { t: 'react'; from: PlayerId; emoji: string; at: number; name?: string; watcher?: boolean }
   | { t: 'error'; message: string; fatal?: boolean }
   | { t: 'pong'; now: number }
-  | { t: 'profile'; profile: ProfileView; leaders: LeaderRow[]; tgBot?: string; /** Адрес AQL Portal: есть — показываем вход через портал. */ portal?: string; /** id профилей моих друзей. */ friends?: string[] }
+  | { t: 'profile'; profile: ProfileView; leaders: LeaderRow[]; /** То же без ИИ: только живые игроки. */ humans: LeaderRow[]; tgBot?: string; /** Адрес AQL Portal: есть — показываем вход через портал. */ portal?: string; /** id профилей моих друзей. */ friends?: string[] }
   | { t: 'tgLink'; url: string }
   /** Код ожидания входа через портал. */
   | { t: 'portalWait'; code: string }

@@ -23,6 +23,7 @@ export function ProfileView({ initialTab = 'me' }: { initialTab?: 'me' | 'top' }
   const { profile: data, status, tgLink, portalCode } = useConn();
   const [portalOpened, setPortalOpened] = useState(false);
   const [tab, setTab] = useState<'me' | 'top'>(initialTab);
+  const [withAi, setWithAi] = useState(false);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
   const [who, setWho] = useState<{ pid: string; name: string } | null>(null);
@@ -51,6 +52,7 @@ export function ProfileView({ initialTab = 'me' }: { initialTab?: 'me' | 'top' }
   }
   const p = data.profile;
   const rate = p.games ? Math.round((p.wins / p.games) * 100) : 0;
+  const rows = withAi ? data.leaders : data.humans;
   return (
     <div className="stack profile">
       <ProfileSheet who={who} onClose={() => setWho(null)} />
@@ -168,27 +170,37 @@ export function ProfileView({ initialTab = 'me' }: { initialTab?: 'me' | 'top' }
           )}
         </>
       ) : (
-        <ol className="list leaders">
-          {data.leaders.length === 0 && <p className="muted center">{L('Пока никого — сыграй первую партию!', 'Әзірге ешкім жоқ — алғашқы ойынды ойна!', 'Nobody yet — play the first game!')}</p>}
-          {data.leaders.map((r) => (
-            <li key={r.id}>
-              <button className={`item lead ${r.id === p.id ? 'me' : ''}`} onClick={() => setWho({ pid: r.id, name: r.name })}>
-              <span className={`ld-place p${r.place}`}>{r.place}</span>
-              <span className="pf-ava sm">{r.photo ? <img src={r.photo} alt="" /> : r.name.charAt(0).toUpperCase()}</span>
-              <div className="grow">
-                <div className="t">
-                  {r.name}
-                  {r.ai && <span className="ai-tag">{L('ИИ', 'ЖИ', 'AI')}</span>}
+        <>
+          <div className="seg" role="group" aria-label={L('Чей рейтинг', 'Кімнің рейтингі', 'Whose ranking')}>
+            <button aria-pressed={!withAi} onClick={() => setWithAi(false)}>
+              {L('Игроки', 'Ойыншылар', 'Players')}
+            </button>
+            <button aria-pressed={withAi} onClick={() => setWithAi(true)}>
+              {L('Все с ИИ', 'ЖИ-мен бірге', 'With AI')}
+            </button>
+          </div>
+          <ol className="list leaders">
+            {rows.length === 0 && <p className="muted center">{L('Пока никого — сыграй первую партию!', 'Әзірге ешкім жоқ — алғашқы ойынды ойна!', 'Nobody yet — play the first game!')}</p>}
+            {rows.map((r) => (
+              <li key={r.id}>
+                <button className={`item lead ${r.id === p.id ? 'me' : ''}`} onClick={() => setWho({ pid: r.id, name: r.name })}>
+                <span className={`ld-place p${r.place}`}>{r.place}</span>
+                <span className="pf-ava sm">{r.photo ? <img src={r.photo} alt="" /> : r.name.charAt(0).toUpperCase()}</span>
+                <div className="grow">
+                  <div className="t">
+                    {r.name}
+                    {r.ai && <span className="ai-tag">{L('ИИ', 'ЖИ', 'AI')}</span>}
+                  </div>
+                  <div className="s">
+                    {L('{g} парт. · {w} побед', '{g} ойын · {w} жеңіс', `${en(r.games, 'game', 'games')} · ${en(r.wins, 'win', 'wins')}`, { g: r.games, w: r.wins })}
+                  </div>
                 </div>
-                <div className="s">
-                  {L('{g} парт. · {w} побед', '{g} ойын · {w} жеңіс', `${en(r.games, 'game', 'games')} · ${en(r.wins, 'win', 'wins')}`, { g: r.games, w: r.wins })}
-                </div>
-              </div>
-              <b>{r.rating}</b>
-              </button>
-            </li>
-          ))}
-        </ol>
+                <b>{r.rating}</b>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </>
       )}
     </div>
   );

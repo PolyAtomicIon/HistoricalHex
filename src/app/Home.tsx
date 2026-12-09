@@ -135,7 +135,8 @@ export function Home({ initialPin }: { initialPin?: string }) {
   };
 
   const me = profile?.profile;
-  const leaders = profile?.leaders ?? [];
+  // на главной — только живые игроки; общий рейтинг с ИИ — в «Подробнее»
+  const leaders = profile?.humans ?? [];
   const top3 = leaders.slice(0, 3);
   const myRow = me ? leaders.find((l) => l.id === me.id) : undefined;
 

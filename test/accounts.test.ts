@@ -162,3 +162,27 @@ describe('объединение устройств в один аккаунт',
     expect(renameDefaultProfiles()).toBe(0);
   });
 });
+
+describe('рейтинг живых игроков', () => {
+  it('не содержит ИИ и считает места среди людей; общий список не меняется', () => {
+    useMemoryAccounts();
+    recordGame({
+      id: 'g-humans',
+      era: 'genghis',
+      finishedAt: Date.now(),
+      players: [
+        { pid: 'ai-timur', name: 'Тимур', bot: 'hard', persona: 'timur', vp: 10, winner: true },
+        { pid: 'pA', name: 'Аружан', vp: 7, winner: false },
+        { pid: 'pB', name: 'Берик', vp: 5, winner: false },
+      ],
+    });
+    const all = leaderboard();
+    expect(all).toHaveLength(3);
+    expect(all[0].ai).toBe(true);
+    const humans = leaderboard(30, true);
+    expect(humans.map((r) => [r.place, r.id])).toEqual([
+      [1, 'pA'],
+      [2, 'pB'],
+    ]);
+  });
+});

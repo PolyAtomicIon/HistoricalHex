@@ -73,7 +73,7 @@ export interface ConnState {
   /** Разница часов сервера и устройства. */
   clockSkew: number;
   /** Профиль, рейтинг (приходит по запросу 'profile'). */
-  profile?: { profile: ProfileView; leaders: LeaderRow[]; tgBot?: string; portal?: string; friends?: string[] };
+  profile?: { profile: ProfileView; leaders: LeaderRow[]; humans: LeaderRow[]; tgBot?: string; portal?: string; friends?: string[] };
   /** Ссылка на бота для входа (живёт 10 минут). */
   tgLink?: string;
   /** Код ожидания входа через AQL Portal (для адреса возврата). */
@@ -245,7 +245,7 @@ class Connection {
       case 'invite':
         return this.patch({ invite: { from: m.from, pin: m.pin, era: m.era, key: Date.now() } });
       case 'profile':
-        return this.patch({ profile: { profile: m.profile, leaders: m.leaders, tgBot: m.tgBot, portal: m.portal, friends: m.friends } });
+        return this.patch({ profile: { profile: m.profile, leaders: m.leaders, humans: m.humans, tgBot: m.tgBot, portal: m.portal, friends: m.friends } });
       case 'created':
         safeSet(PIN_KEY, m.pin);
         this.resume = openMsg(m.pin);

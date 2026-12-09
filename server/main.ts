@@ -192,7 +192,7 @@ function friendsList(me: string): FriendRow[] {
 /** Сообщение профиля (одно на все места, где он отправляется). */
 const profileMsg = (me: string): ServerMsg => {
   const p = profileOf(me);
-  return { t: 'profile', profile: view(p), leaders: leaderboard(30), tgBot: TG_BOT || undefined, portal: PORTAL_URL || undefined, friends: p.friends ?? [] };
+  return { t: 'profile', profile: view(p), leaders: leaderboard(30), humans: leaderboard(30, true), tgBot: TG_BOT || undefined, portal: PORTAL_URL || undefined, friends: p.friends ?? [] };
 };
 
 /** Кого кто звал недавно: не чаще раза в 30 секунд на друга. */

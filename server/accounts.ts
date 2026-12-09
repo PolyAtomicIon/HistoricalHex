@@ -60,7 +60,7 @@ interface Store {
   recentGames(n: number): FinishedGame[];
   /** Партии, где играло одно из устройств, за период (свежие первыми). */
   gamesOf(pids: string[], from: number, to: number, limit: number): FinishedGame[];
-  top(n: number): Profile[];
+  top(n: number, humansOnly?: boolean): Profile[];
   aiGames(): number;
   logEvent(kind: string, pid: string | undefined, data?: unknown, ipHash?: string): void;
 }
@@ -88,7 +88,7 @@ class MemoryStore implements Store {
   recentGames = (n: number) => this.gameList.slice(0, n);
   gamesOf = (pids: string[], from: number, to: number, limit: number) =>
     this.gameList.filter((g) => g.finishedAt >= from && g.finishedAt <= to && g.players.some((p) => pids.includes(p.pid))).slice(0, limit);
-  top = (n: number) => [...this.profiles.values()].filter((p) => p.games > 0 && !p.mergedInto).sort((a, b) => b.rating - a.rating).slice(0, n);
+  top = (n: number, humansOnly = false) => [...this.profiles.values()].filter((p) => p.games > 0 && !p.mergedInto && !(humansOnly && p.ai)).sort((a, b) => b.rating - a.rating).slice(0, n);
   aiGames = () => [...this.profiles.values()].filter((p) => p.ai).reduce((a, p) => a + p.games, 0);
   logEvent = () => {};
 }
@@ -153,7 +153,11 @@ class SqliteStore implements Store {
       .map((r) => JSON.parse((r as { data: string }).data) as FinishedGame)
       .filter((g) => g.players.some((p) => pids.includes(p.pid)));
   };
-  top = (n: number) => this.db.prepare('SELECT data FROM profiles WHERE games > 0 ORDER BY rating DESC LIMIT ?').all(n).map((r) => this.row(r)!);
+  top = (n: number, humansOnly = false) =>
+    this.db
+      .prepare(`SELECT data FROM profiles WHERE games > 0 ${humansOnly ? "AND id NOT LIKE 'ai-%'" : ''} ORDER BY rating DESC LIMIT ?`)
+      .all(n)
+      .map((r) => this.row(r)!);
   aiGames = () => (this.db.prepare("SELECT COALESCE(SUM(games), 0) AS g FROM profiles WHERE id LIKE 'ai-%'").get() as { g: number }).g;
   logEvent = (kind: string, pid: string | undefined, data?: unknown, ip?: string) =>
     void this.db.prepare('INSERT INTO events (ts, kind, pid, ip, data) VALUES (?, ?, ?, ?, ?)').run(Date.now(), kind, pid ?? null, ip ?? null, data === undefined ? null : JSON.stringify(data).slice(0, 2000));
@@ -266,8 +270,9 @@ export function view(p: Profile): ProfileView {
   };
 }
 
-export function leaderboard(n = 30): LeaderRow[] {
-  return store.top(n).map((p, i) => ({ place: i + 1, id: p.id, name: p.name, rating: Math.round(p.rating), games: p.games, wins: p.wins, photo: p.photo, ...(p.ai ? { ai: true } : {}) }));
+/** Таблица лидеров. humansOnly — только живые игроки, без ИИ-персонажей; места считаются среди них. */
+export function leaderboard(n = 30, humansOnly = false): LeaderRow[] {
+  return store.top(n, humansOnly).map((p, i) => ({ place: i + 1, id: p.id, name: p.name, rating: Math.round(p.rating), games: p.games, wins: p.wins, photo: p.photo, ...(p.ai ? { ai: true } : {}) }));
 }
 
 // ───────────────────────── итоги партии ─────────────────────────
