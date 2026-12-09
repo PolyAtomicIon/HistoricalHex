@@ -52,7 +52,7 @@ export function ProfileView({ initialTab = 'me' }: { initialTab?: 'me' | 'top' }
   }
   const p = data.profile;
   const rate = p.games ? Math.round((p.wins / p.games) * 100) : 0;
-  const rows = withAi ? data.leaders : data.humans;
+  const rows = withAi ? data.leaders : (data.humans ?? data.leaders);
   return (
     <div className="stack profile">
       <ProfileSheet who={who} onClose={() => setWho(null)} />
